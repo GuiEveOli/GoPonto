@@ -1,0 +1,14 @@
+dist/
+site.tar.gz
+.openai/
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+.wrangler/
+node_modules/
+*.log
+GoPonto-*.json
+*.ics
+*.local.sql
