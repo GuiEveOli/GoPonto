@@ -127,3 +127,44 @@ export function fromSheet(v){
  const m=v.note.match(/^\[GoPonto: (Descontar|Folga)\]\s?/)
  return m?{...v,half:m[1],note:v.note.slice(m[0].length)}:v
 }
+
+// Previsão independente dos registros: faltas primeiro, extras nos dias seguintes.
+export function recovery({balance,start,cycleEnd,full=0,partial=0,partialWork=252,extra=30,db={},skipHolidays=true}){
+ const integer=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||!Number.isFinite(+date(start))||
+  !integer(full,0,366)||!integer(partial,0,366)||!integer(partialWork,0,schedule(start).target-1)||
+  !integer(extra,0,MAX-schedule(start).target)||!Number.isInteger(balance))return null
+ let after=balance,cycleBalance=balance,missing=0,extraDays=0,extraNeeded=0,zeroDate=null,lastAbsence=null
+ let planned=0,eligible=0,cycleExtra=0,firstExtra=null,recovered=0
+ const absences=full+partial
+ for(let i=0;i<=3660;i++){
+  const d=add(start,i)
+  if(d>cycleEnd&&planned===absences&&(after>=0||!extra||zeroDate))break
+  const r=plain(db[d])
+  if(!weekday(d)||['Feriado','Folga','Férias','Abono','Falta','Compensação'].includes(r?.kind)||
+    (skipHolidays&&['12-25','01-01'].includes(d.slice(5))))continue
+  const target=schedule(d).target
+  if(planned<absences){
+   const lost=planned<full?target:target-partialWork
+   after-=lost;missing+=lost;planned++;lastAbsence=d
+   if(d<=cycleEnd)cycleBalance-=lost
+   if(planned===absences)extraNeeded=Math.max(0,-after)
+   continue
+  }
+  if(extra){
+   const gain=Math.min(extra,MAX-target)
+   firstExtra ||= d
+   if(d<=cycleEnd){cycleBalance+=gain;cycleExtra+=gain;eligible++}
+   if(after<0&&!zeroDate){
+    extraDays++
+    if(extraDays===1)extraNeeded=-after
+    // Comparar o crédito acumulado sem alterar o saldo após as faltas.
+    recovered+=gain
+    if(recovered>=-after)zeroDate=d
+   }
+  }
+ }
+ if(planned!==absences)return null
+ return {after,missing,extraDays,extraNeeded,zeroDate,lastAbsence,cycleBalance,cycleExtra,eligible,firstExtra,
+  outsideCycle:!!zeroDate&&zeroDate>cycleEnd}
+}

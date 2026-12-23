@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {daily,range,summary,info,reminders,validate,now,clock} from './client/core.js'
+import {daily,range,summary,info,reminders,validate,now,clock,recovery} from './client/core.js'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import {randomUUID} from 'node:crypto'
@@ -129,3 +129,22 @@ assert.equal(post([]).all.at(-1).half,'Descontar')
 assert.deepEqual(data.at(-1).slice(6,8),['4h00','-264'])
 assert.equal(post([]).all.at(-1).note,afternoon.note)
 console.log('Meio período, duas escalas, lembretes e compatibilidade com planilhas OK')
+
+// Saldo positivo, faltas, meios períodos, dias úteis e recuperação cruzando ciclos.
+const simulation={balance:91,start:'2026-12-24',cycleEnd:'2027-02-25',full:1,partial:1,partialWork:360,extra:30}
+const forecast=recovery(simulation)
+assert.equal(forecast.missing,648)
+assert.equal(forecast.after,-557)
+assert.equal(forecast.extraDays,19)
+assert.equal(forecast.zeroDate,'2027-01-25')
+assert.equal(forecast.firstExtra,'2026-12-29')
+assert.equal(forecast.cycleBalance, forecast.after+forecast.cycleExtra)
+assert.equal(recovery({...simulation,extra:0}).zeroDate,null)
+assert.equal(recovery({...simulation,extra:97}),null)
+assert.equal(recovery({...simulation,full:0,partial:0}).after,91)
+assert.equal(recovery({...simulation,cycleEnd:'2027-01-15'}).outsideCycle,true)
+assert.equal(recovery({...simulation,db:{'2027-01-04':{kind:'Feriado'}}}).zeroDate,'2027-01-26')
+assert.equal(recovery({...simulation,balance:0,full:0,partial:1,partialWork:252}).missing,252)
+assert.equal(recovery({...simulation,full:0,partial:0,extra:0}).cycleBalance,91)
+assert.equal(recovery({...simulation,partialWork:504}),null)
+console.log('Simulação de recuperação, faltas, feriados, limites e projeção do ciclo OK')

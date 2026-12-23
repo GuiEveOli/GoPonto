@@ -8,6 +8,7 @@ PWA de uso individual para registro de ponto e acompanhamento do banco de horas.
 - Meio período com as opções **Descontar** e **Folga**.
 - Histórico em lista ou calendário, filtros por período e ciclos trimestrais.
 - Jornada de 8h48 com almoço previsto de 1h10 até 30/11/2026. A partir de 01/12/2026, jornada de 8h24 com almoço de 1h30.
+- Previsão de recuperação a partir do saldo atual, faltas integrais/parciais e extras diárias, com estimativa de data e saldo no fim do ciclo.
 - Alertas de intervalo e jornada, calculadora, lembretes e exportação de agenda.
 - Backup em JSON, restauração e limpeza de todos os ciclos com confirmação.
 

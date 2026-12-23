@@ -2,7 +2,7 @@ import {portal,account,logout} from './auth.js'
 import {valid,merge,pending,outgoing,reconcile} from './cloud.js'
 import {parseBatch,batchEvents} from './import.js'
 
-import {now,clock,minutes,labels,range,info,summary,reminders,plain,hours,long,day,add,br,cap,days,weekday,kinds,validate,daily,schedule,MAX,pad,halfOptions,fromSheet} from './core.js'
+import {now,clock,minutes,labels,range,info,summary,reminders,plain,hours,long,day,add,br,cap,days,weekday,kinds,validate,daily,schedule,MAX,pad,halfOptions,fromSheet,recovery} from './core.js'
 import {icon as I} from './icons.js'
 const $=s=>document.querySelector(s),main=$('main'),dlg=$('dialog')
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
@@ -12,6 +12,7 @@ let {today,time,sec,n}=now(),period=range('Ciclo',today),mode='Ciclo',view='List
 let tab='home',prefs=read('prefs',{enabled:true,times:['08:00','12:00','13:30','17:54'],adapt:true,dark:false})
 let log=read('log',[]),db={},syncing=false,err='',conflicts={},installEvent,toastTimer
 let generation=read('generation',0),clearing=false
+const recoveryDraft={recFull:'0',recPartial:'0',recWork:clock(Math.floor(schedule(today).target/2)),recExtra:'30',recStart:''}
 function index(){db={};for(const v of log)db[v.key]=v}
 index()
 function commit(items){
@@ -117,7 +118,7 @@ function calendar(rows){
 }
 function wallet(){
  const s=summary(period,db,today),d=period[0],previous=range('Ciclo',add(d,-1))
- return intro('Banco de horas','Acompanhe o saldo apurado e planeje o restante do período.',btn('calc','Simular saldo','calc','btn primary','Simular saldo'))+`<section class="card">${filters()}
+ return intro('Banco de horas','Acompanhe o saldo apurado e planeje o restante do período.',btn('calc','Simular recuperação','calc','btn primary','Simular recuperação'))+`<section class="card">${filters()}
  <div class="stats">${[['Saldo apurado',val(s.balance)],['Créditos',val(s.plus)],['Débitos',val(s.minus)],['Saldo transferido',val(s.carry)]].map(([l,v])=>`<div>${l}${v}</div>`).join('')}</div>
  <div class="pair"><div>${title('calendar','Dias do período')}${metrics([['Previstos',s.due],['Trabalhados',s.worked],['Restantes',s.remaining],['Pendentes',s.pending]])}</div>
  <div>${title('timer','Horas do período')}${metrics([['Previstas',hours(s.expected)],['Trabalhadas',hours(s.actual)],['Computadas',hours(s.total)],['Meta restante',hours(s.remainingMinutes)],['Projeção na meta',val(s.balance)]])}</div></div>
@@ -136,6 +137,7 @@ function calc(){
  const plan=[0,1,2].map(i=>r.t[i]||prefs.times[i])
  if(validate(plan))plan.splice(0,3,...prefs.times.slice(0,3))
  return intro('Calculadora','Simule horários e compensações sem alterar seus registros.')+`<div class="grid calculators">
+ ${recoveryCard(s)}
  <section class="card">${title('clock','Horário de saída')}${field('Data da jornada','simDate',today,'date')}<div class="fields">${labels.slice(0,3).map((v,i)=>field(v,'sim'+i,plan[i])).join('')}${field('Extra desejada (min)','extra',0,'number','min="0" max="96"')}</div><div class="result" id="out"></div></section>
  <section class="card">${title('wallet','Saldo e folgas')}<div class="fields">${field('Horas de saldo','balH',Math.floor(Math.abs(s.balance)/60),'number','min="0" max="99999"')}${field('Minutos','balM',Math.abs(s.balance)%60,'number','min="0" max="59"')}<label>Tipo<select id="sign">${opts(['Crédito','Débito'],s.balance<0?'Débito':'Crédito')}</select></label>${field('Dias para compensar','count',Math.max(1,s.remaining),'number','min="1" max="3660"')}</div><div class="result" id="comp"></div></section>
  <section class="card">${title('calendar','Dias úteis e horas')}<div class="fields">${field('Início','start',today,'date')}${field('Fim','finish',range('Ciclo',today)[1],'date')}</div><div class="result" id="business"></div></section>
@@ -143,7 +145,44 @@ function calc(){
 }
 const number=id=>Number($(id).value)
 const numeric=(...ids)=>ids.every(id=>$(id).value!==''&&$(id).validity.valid&&Number.isInteger(number(id)))
+function recoveryCard(s){
+ const end=range('Ciclo',today)[1],start=recoveryDraft.recStart||add(today,1)
+ return `<section class="card recoveryCard" id="recoveryCard">
+ <div class="row">${title('wallet','Previsão de recuperação')}<span class="tag">Simulação</span></div>
+ <p class="muted">Planeje faltas e horas extras usando o saldo do ciclo atual.</p>
+ <div class="recoveryCurrent"><span>Saldo atual</span>${val(s.balance)}<small>Até ${br(today)} · Ciclo até ${br(end)}</small></div>
+ <div class="fields recoveryFields">
+ ${field('Faltas integrais (dias)','recFull',recoveryDraft.recFull,'number','min="0" max="366" step="1"')}
+ ${field('Dias com meio período','recPartial',recoveryDraft.recPartial,'number','min="0" max="366" step="1"')}
+ ${field('Horas trabalhadas no dia parcial','recWork',recoveryDraft.recWork,'time')}
+ ${field('Hora extra por dia (min)','recExtra',recoveryDraft.recExtra,'number','min="0" max="'+(MAX-schedule(start).target)+'" step="1"')}
+ ${field('Início do planejamento','recStart',start,'date','min="'+add(today,1)+'" max="'+add(today,3660)+'"')}
+ </div>
+ <div id="recResult" aria-live="polite"></div>
+ <p class="muted recoveryNote">Faltas primeiro, extras nos dias úteis seguintes. Dias parciais descontam apenas as horas restantes da jornada. Exclui sábados, domingos, Natal, Ano Novo e dias sem expediente cadastrados. Outros lançamentos futuros não entram na simulação. Nenhum registro será alterado.</p>
+ </section>`
+}
+function computeRecovery(){
+ const cy=range('Ciclo',today),start=$('#recStart').value,shift=schedule(start||today)
+ $('#recExtra').max=MAX-shift.target
+ $('#recWork').disabled=number('#recPartial')===0
+ const full=number('#recFull'),partial=number('#recPartial'),extra=number('#recExtra')
+ const work=partial?minutes($('#recWork').value):0
+ const valid=numeric('#recFull','#recPartial','#recExtra')&&$('#recStart').value&&$('#recStart').validity.valid&&(!partial||($('#recWork').value&&work<shift.target))
+ const p=valid?recovery({balance:summary(cy,db,today).balance,start,cycleEnd:cy[1],full,partial,partialWork:work,extra,db}):null
+ if(!p){$('#recResult').innerHTML='<div class="notice warn">Confira as quantidades, a data, as horas trabalhadas no dia parcial e o limite diário de 10h.</div>';return}
+ const recovered=p.after>=0,when=recovered?'Saldo não fica negativo':p.zeroDate?br(p.zeroDate):extra?'Além de 10 anos':'Sem previsão'
+ const count=recovered?'0 dias':p.zeroDate?p.extraDays+' '+(p.extraDays===1?'dia útil':'dias úteis'):'—'
+ $('#recResult').innerHTML=`<div class="recoveryResults">
+ <div><span>Desconto previsto</span>${val(-p.missing)}</div>
+ <div><span>Saldo após faltas</span>${val(p.after)}</div>
+ <div><span>Dias de hora extra para zerar</span><b>${count}</b></div>
+ <div><span>Previsão de recuperação</span><b>${when}</b></div>
+ <div class="recoveryEnd"><span>Saldo projetado em ${br(cy[1])}</span>${val(p.cycleBalance)}<small>${hours(p.cycleExtra)} em extras até o fim do ciclo</small></div>
+ </div>${p.outsideCycle?'<div class="notice warn">A recuperação passa do fim do ciclo. A data pressupõe a transferência do saldo para o próximo ciclo.</div>':''}${!extra&&p.after<0?'<div class="notice warn">Informe minutos extras por dia para calcular a recuperação.</div>':''}`
+}
 function compute(){
+ computeRecovery()
  const shift=schedule($('#simDate').value||today),limit=MAX-shift.target
  const currentGoal=schedule(today).target
  $('#extra').max=limit
@@ -493,6 +532,7 @@ main.onchange=e=>{
 }
 main.oninput=e=>{
  if(tab!=='calc')return
+ if(Object.hasOwn(recoveryDraft,e.target.id))recoveryDraft[e.target.id]=e.target.value
  if(e.target.id==='simDate'&&e.target.value){
   const shift=schedule(e.target.value)
   if($('#sim1').value)$('#sim2').value=clock(minutes($('#sim1').value)+shift.lunch)
