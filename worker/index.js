@@ -1,4 +1,4 @@
-// Site de uso individual. A hospedagem exige o login do proprietário em todas as rotas.
+// Uso individual. Na Vercel, a função exige um e-mail autorizado no servidor.
 // Para compartilhar com outros usuários é necessário separar as contas antes de abrir o site.
 const assets = /*BUILD_ASSETS*/{}
 const reply = (body,status=200)=>Response.json(body,{status,headers:{
@@ -13,7 +13,10 @@ async function sync(request,env){
     (h.has('origin')&&h.get('origin')!==new URL(request.url).origin))return reply({error:'Acesso negado'},403)
  const host=env.SUPABASE_URL?.replace(/\/$/,'')
  const site=env.GOPONTO_SITE_URL?.replace(/\/$/,'')
- if(!host?.startsWith('https://')||!site||!env.GOPONTO_DB_TOKEN||!env.GOPONTO_API_KEY)return reply({error:'Conexão indisponível'},503)
+ const owner=env.GOPONTO_OWNER_EMAIL?.trim().toLowerCase()
+ const allowed=email=>!owner||email?.trim().toLowerCase()===owner
+ if(!host?.startsWith('https://')||!site||!env.GOPONTO_DB_TOKEN||!env.GOPONTO_API_KEY||
+    (env.requireOwner&&(!owner?.includes('@')||!site.startsWith('https://'))))return reply({error:'config'},503)
  if(Number(h.get('content-length'))>1500000)return reply({error:'Lote grande'},413)
  const data=await request.json().catch(()=>null)
  const bad=(error='invalid',status=400)=>reply({error},status)
@@ -43,6 +46,7 @@ async function sync(request,env){
   if(['login','signup','recover','password'].includes(op)){
    const {email,password,challenge}=data
    if(op!=='password'&&(typeof email!=='string'||!email.includes('@')||email.length>320))return bad()
+   if(op!=='password'&&!allowed(email))return bad('credentials',403)
    if(op!=='recover'&&(typeof password!=='string'||!password||password.length>1024))return bad()
    if(['password','signup'].includes(op)&&password.length<8)return bad('weak')
    if(op==='recover'){
@@ -82,6 +86,7 @@ async function sync(request,env){
   if(!r.ok)return r.status>=500||r.status===429?failed():expired()
   const user=await r.json()
   if(!user.id||!user.email_confirmed_at||!user.identities?.some(i=>i.provider==='email'))return expired()
+  if(!allowed(user.email))return bad('account',403)
   if(op==='link'&&data.confirm!==user.id)return bad()
   const result=await rpc(op,user.id)
   if(result.error==='account')return bad('account',403)

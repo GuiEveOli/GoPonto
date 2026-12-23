@@ -98,3 +98,40 @@ assert.equal(fail.status,401)
 assert.equal((await fail.text()).includes(env.GOPONTO_DB_TOKEN),false)
 globalThis.fetch=orig
 console.log('PWA, login com senha, titular, renovação, limpeza e API com transporte simulado OK')
+
+// A função Vercel deve usar a mesma lógica de autenticação e sincronização.
+const vercel=JSON.parse(readFileSync('vercel.json','utf8'))
+assert.equal(vercel.outputDirectory,'client')
+assert.ok(readFileSync(vercel.outputDirectory+'/index.html','utf8').includes('./auth.js'))
+const {default:handler}=await import('./api/portal.js')
+const savedEnv=process.env
+process.env={...env}
+try{
+ assert.equal((await handler.fetch(req())).status,503)
+ process.env.GOPONTO_OWNER_EMAIL='Test@Example.org'
+ let calls=0
+ globalThis.fetch=async(url,opt)=>{
+  calls++
+  if(url===urlBase+'/auth/v1/user')return Response.json({id:owner,email:'test@example.org',identities:[{provider:'email'}],email_confirmed_at:first.at})
+  if(url===urlBase+'/rest/v1/rpc/goponto_portal'){
+   assert.equal(opt.headers['x-goponto-key'],env.GOPONTO_DB_TOKEN)
+   return Response.json({generation:0,linked:true,allowed:true})
+  }
+  throw Error('Rota inesperada')
+ }
+ const other=await handler.fetch(req({op:'signup',...loginData}))
+ assert.equal(other.status,403)
+ assert.equal(calls,0)
+ const res=await handler.fetch(req({op:'status',access:'good'}))
+ assert.equal(res.status,200)
+ assert.equal((await res.json()).id,owner)
+ process.env.GOPONTO_OWNER_EMAIL='other@example.org'
+ assert.equal((await handler.fetch(req(payload))).status,403)
+ assert.equal(calls,3)
+ assert.equal((await handler.fetch(req({op:'clear',access:'good',generation:0,confirm:'LIMPAR'}))).status,403)
+ assert.equal(calls,4)
+}finally{
+ process.env=savedEnv
+ globalThis.fetch=orig
+}
+console.log('Vercel: saída estática, função, configuração e acesso do titular OK')

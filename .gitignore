@@ -12,3 +12,4 @@ node_modules/
 GoPonto-*.json
 *.ics
 *.local.sql
+.vercel/
