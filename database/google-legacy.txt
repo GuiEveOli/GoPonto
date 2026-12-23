@@ -1,0 +1,79 @@
+// GoPonto • use em um projeto independente e privado no Apps Script.
+const TOKEN = 'INSIRA_CHAVE';
+const PLANILHA = 'ID_DA_PLANILHA';
+function saldoDoDia(date,kind,t,half){
+  if(half==='Folga')return 0;
+  const target=date<'2026-12-01'?538:504;
+  if(kind==='Falta'||kind==='Compensação')return -target;
+  const [a,b,c,d]=t.map(x=>Number(x.slice(0,2))*60+Number(x.slice(3)));
+  if(half==='Descontar')return b-a-target;
+  if(t.length!==4)return '';
+  return b-a+d-c-(kind==='Extra'?0:target);
+}
+function duracao(n){
+  return n===null?'':Math.floor(n/60)+'h'+String(n%60).padStart(2,'0');
+}
+function resposta(data){
+  return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);
+}
+function doPost(e){
+  const lock=LockService.getScriptLock();
+  try{
+    const req=JSON.parse(e.postData.contents);
+    if(TOKEN.length<40 || req.token!==TOKEN)return resposta({error:'Chave inválida.'});
+    lock.waitLock(20000);
+    const sh=SpreadsheetApp.openById(PLANILHA).getSheetByName('GoPonto');
+    if(!sh||sh.getRange(1,1,1,12).getDisplayValues()[0].join('|')!=='Data|Tipo|Entrada|Almoço|Retorno|Saída|Trabalhado|Saldo (min)|Observação|Atualizado|Versão|Anterior')return resposta({error:'Confira o cabeçalho da aba GoPonto.'});
+    const all=[], seen=new Set(), last=new Map(), rows=[], corrections=[];
+    const data=sh.getLastRow()>1?sh.getRange(2,1,sh.getLastRow()-1,12).getDisplayValues():[];
+    for(const [date,kind,a,b,c,d,total,balance,note,at,id,prev] of data){
+      const key=(kind==='Transferência'?'saldo-':'')+date;
+      if(!id||seen.has(id)||prev!==(last.get(key)||''))return resposta({error:'Verifique a ordem e as versões da aba GoPonto.'});
+      const v={key,kind,t:[a,b,c,d].filter(Boolean),note,at,id,prev};
+      const chosen=kind.match(/^Meio período · (Descontar|Folga)$/);
+      if(chosen){v.half=chosen[1];v.kind='Trabalho'}
+      // Uma versão anterior guardou a escolha na observação. Completar apenas G/H vazias.
+      const legacy=kind==='Trabalho'&&v.t.length===2&&note.match(/^\[GoPonto: (Descontar|Folga)\]\s?/);
+      if(legacy){
+        v.half=legacy[1];v.note=note.slice(legacy[0].length);
+        const diff=saldoDoDia(date,kind,v.t,v.half);
+        if(total==='')corrections.push([all.length+2,duracao(diff+(date<'2026-12-01'?538:504)),7]);
+        if(balance==='')corrections.push([all.length+2,diff]);
+      }
+      if(kind==='Removido')v.deleted=true;
+      if(kind==='Transferência')v.value=Number(balance);
+      // Só corrigir o saldo calculado pela regra antiga. Preservar batidas e ajustes manuais.
+      if(/^\d{4}-\d{2}-\d{2}$/.test(date)&&date<'2026-12-01'&&['Trabalho','Falta','Compensação'].includes(kind)){
+        const expected=saldoDoDia(date,kind,v.t);
+        if(expected!==''&&String(expected+34)===balance)corrections.push([all.length+2,expected]);
+      }
+      all.push(v);last.set(key,id);seen.add(id);
+    }
+    if(!Array.isArray(req.events)||req.events.length>500)throw Error();
+    for(const v of req.events){
+      const {key,id,kind,t,note,at,prev,half}=v;
+      if(seen.has(id)||prev!==(last.get(key)||''))continue;
+      if(!/^[a-f0-9-]{36}$/.test(id)||!/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(at)||!['Trabalho','Extra','Férias','Feriado','Falta','Folga','Abono','Compensação','Removido','Transferência'].includes(kind))throw Error();
+      const transfer=kind==='Transferência',date=transfer?key.slice(6):key;
+      if(!/^\d{4}-\d\d-\d\d$/.test(date)||transfer&&(!key.startsWith('saldo-')||!Number.isInteger(v.value))||typeof note!=='string'||note.length>300||!Array.isArray(t)||t.length>4||t.some((x,i)=>!/^([01]\d|2[0-3]):[0-5]\d$/.test(x)||i&&x<=t[i-1]))throw Error();
+      const [a,b,c,d]=t.map(x=>Number(x.slice(0,2))*60+Number(x.slice(3)));
+      if(half&&(kind!=='Trabalho'||t.length!==2||!['Descontar','Folga'].includes(half)))throw Error();
+      const total=half==='Folga'?(date<'2026-12-01'?538:504):half==='Descontar'?b-a:t.length===4?b-a+d-c:null;
+      const balance=transfer?v.value:saldoDoDia(date,kind,t,half);
+      rows.push([date,half?'Meio período · '+half:kind,t[0]||'',half?'':t[1]||'',t[2]||'',half?t[1]:t[3]||'',duracao(total),String(balance),note?"'"+note:'',at,id,prev]);
+      all.push(v);last.set(key,id);seen.add(id);
+    }
+    for(const [row,value,col=8] of corrections){
+      const cell=sh.getRange(row,col);
+      if(!cell.getFormula())cell.setValue(String(value));
+    }
+    if(rows.length){
+      const start=sh.getLastRow()+1;
+      if(start+rows.length-1>sh.getMaxRows())sh.insertRowsAfter(sh.getMaxRows(),rows.length);
+      sh.getRange(start,1,rows.length,12).setNumberFormat('@').setValues(rows);
+    }
+    if(rows.length||corrections.length)SpreadsheetApp.flush();
+    return resposta({app:'GoPonto',all,escala:3});
+  }catch(ex){return resposta({error:'Verifique o acesso à planilha e tente novamente.'})}
+  finally{if(lock.hasLock())lock.releaseLock()}
+}

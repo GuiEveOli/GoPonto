@@ -1,0 +1,10 @@
+{
+  "name": "goponto",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bash scripts/build.sh",
+    "validate": "node scripts/validate-artifact.mjs",
+    "test": "npm run build && npm run validate && node test.mjs && node import.test.mjs && node cloud.test.mjs"
+  }
+}

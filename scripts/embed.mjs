@@ -1,0 +1,10 @@
+import {readFileSync,writeFileSync,readdirSync} from 'node:fs'
+const mime={js:'text/javascript; charset=utf-8',html:'text/html; charset=utf-8',css:'text/css; charset=utf-8',png:'image/png',svg:'image/svg+xml',ttf:'font/ttf',webmanifest:'application/manifest+json',txt:'text/plain; charset=utf-8'}
+const assets={}
+for(const name of readdirSync('client')){
+ const type=mime[name.split('.').pop()]
+ if(!type||name.startsWith('.'))throw Error(name)
+ assets['/'+name]=[type,readFileSync('client/'+name).toString('base64')]
+}
+const source=readFileSync('worker/index.js','utf8')
+writeFileSync('dist/server/index.js',source.replace('/*BUILD_ASSETS*/{}',JSON.stringify(assets)))
