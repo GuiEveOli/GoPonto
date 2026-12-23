@@ -1,6 +1,6 @@
 
 export const MAX=600
-const prior=Object.freeze({target:538,lunch:70})
+const prior=Object.freeze({target:528,lunch:70})
 const current=Object.freeze({target:504,lunch:90})
 // Datas ISO locais. A escala vem da data trabalhada, nunca da data de importação.
 export const schedule=d=>d && d<'2026-12-01'?prior:current

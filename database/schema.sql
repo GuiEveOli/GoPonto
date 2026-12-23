@@ -16,7 +16,7 @@ create table public.goponto_escalas (
  jornada_min integer not null check(jornada_min between 1 and 600),
  intervalo_min integer not null check(intervalo_min between 60 and 120)
 );
-insert into public.goponto_escalas values ('0001-01-01',538,70),('2026-12-01',504,90);
+insert into public.goponto_escalas values ('0001-01-01',528,70),('2026-12-01',504,90);
 
 -- Uma linha imutável por versão, inclusive exclusões e ajustes de ciclo.
 create table public.goponto_registros (

@@ -1,5 +1,5 @@
 
-const CACHE='goponto-8'
+const CACHE='goponto-9'
 const files=['./','./index.html','./app.js','./auth.js','./cloud.js','./import.js','./icons.js','./core.js','./style.css','./regular.ttf','./bold.ttf','./logo.svg','./icon192.png','./icon512.png','./icon180.png','./manifest.webmanifest']
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(files)).then(()=>self.skipWaiting())))
 self.addEventListener('activate',e=>e.waitUntil((async()=>{

@@ -77,8 +77,8 @@ assert.ok(parse('02/12/2026 - qua\n08:00\t\t13:30\t17:54')[0].error)
 assert.ok(parse('01/12/2026 - ter\nDSR\n01/12/2026 Feriado').every(r=>r.error))
 console.log('Datas separadas das marcações, dias sem batidas e lotes mistos OK')
 
-const mixedSchedules=parse('30/11/2026 - seg\n08:00\t12:00\t13:10\t18:08\n01/12/2026 - ter\n08:00\t12:00\t13:30\t17:54')
-assert.deepEqual(mixedSchedules.map(r=>[r.result.target,r.result.lunch,r.result.balance]),[[538,70,0],[504,90,0]])
+const mixedSchedules=parse('30/11/2026 - seg\n08:00\t12:00\t13:10\t17:58\n01/12/2026 - ter\n08:00\t12:00\t13:30\t17:54')
+assert.deepEqual(mixedSchedules.map(r=>[r.result.target,r.result.lunch,r.result.balance]),[[528,70,0],[504,90,0]])
 
 for(const [raw,times] of [
  ['04/12/2026 - sex\n08:00\t13:50\t\t\tFolgas',['08:00','13:50']],

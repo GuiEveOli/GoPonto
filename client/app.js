@@ -121,7 +121,7 @@ function wallet(){
  <div class="stats">${[['Saldo apurado',val(s.balance)],['Créditos',val(s.plus)],['Débitos',val(s.minus)],['Saldo transferido',val(s.carry)]].map(([l,v])=>`<div>${l}${v}</div>`).join('')}</div>
  <div class="pair"><div>${title('calendar','Dias do período')}${metrics([['Previstos',s.due],['Trabalhados',s.worked],['Restantes',s.remaining],['Pendentes',s.pending]])}</div>
  <div>${title('timer','Horas do período')}${metrics([['Previstas',hours(s.expected)],['Trabalhadas',hours(s.actual)],['Computadas',hours(s.total)],['Meta restante',hours(s.remainingMinutes)],['Projeção na meta',val(s.balance)]])}</div></div>
- <p class="muted">A projeção usa a meta de cada dia. Até 30/11/2026, a jornada é de 8h58. A partir de 01/12/2026, é de 8h24. Dias incompletos ficam pendentes até a correção, sem desconto automático.</p>
+ <p class="muted">A projeção usa a meta de cada dia. Até 30/11/2026, a jornada é de 8h48. A partir de 01/12/2026, é de 8h24. Dias incompletos ficam pendentes até a correção, sem desconto automático.</p>
  ${mode==='Ciclo'?`<div class="row summary flex"><span>Saldo do ciclo anterior · ${val(summary(previous,db,today).balance)}</span>${btn('carry','Ajustar transferência','wallet')}</div>`:''}
  </section>`
 }
@@ -256,7 +256,7 @@ function carry(){
 }
 function settings(){
  modal('Configurações',`<div class="settings">${[['connect','cloud','Supabase',syncLabel()],['reminders','bell','Lembretes','Horários e notificações'],['theme',prefs.dark?'sun':'moon','Aparência',prefs.dark?'Tema escuro':'Tema claro'],['install','download','Instalar GoPonto','Celular ou computador'],['backup','device','Exportar dados','Histórico completo em JSON'],['restore','history','Restaurar dados','Importar arquivo do GoPonto'],['erase','trash','Limpar todos os registros','Todos os ciclos e o histórico de edições'],['logout','exit','Sair da conta',esc(account.email)]].map(([a,i,l,h])=>`<button type="button" data-act="${a}">${I(i)}<span>${l}<small>${h}</small></span>${I('next',17)}</button>`).join('')}</div>
- <details><summary>Regras da jornada</summary><p>Até 30/11/2026, a jornada era de 8h58 com 1h10 de almoço. Desde 01/12/2026, são 8h24 com 1h30 de almoço.</p><p>De segunda a sexta, o intervalo pode variar de 1h a 2h. O limite é de 6h seguidas e 10h totais. O almoço previsto só serve para estimar a saída. O saldo usa as batidas reais.</p><p>No meio período, Descontar lança a diferença entre as horas trabalhadas e a meta. Folga completa a jornada com saldo zero. Falta e compensação descontam a meta da data. Férias, folga, feriado e abono não descontam. Em dias do tipo Extra, todo o período trabalhado entra como crédito.</p></details><input hidden id="file" type="file" accept=".json">`)
+ <details><summary>Regras da jornada</summary><p>Até 30/11/2026, a jornada era de 8h48 com 1h10 de almoço. Desde 01/12/2026, são 8h24 com 1h30 de almoço.</p><p>De segunda a sexta, o intervalo pode variar de 1h a 2h. O limite é de 6h seguidas e 10h totais. O almoço previsto só serve para estimar a saída. O saldo usa as batidas reais.</p><p>No meio período, Descontar lança a diferença entre as horas trabalhadas e a meta. Folga completa a jornada com saldo zero. Falta e compensação descontam a meta da data. Férias, folga, feriado e abono não descontam. Em dias do tipo Extra, todo o período trabalhado entra como crédito.</p></details><input hidden id="file" type="file" accept=".json">`)
  $('#file').onchange=restore
 }
 function acceptReset(next){
@@ -560,7 +560,7 @@ function importPreview(raw,rows){
  modal('Revisar importação',`<div id="batchReview">
  <p>${rows.length} ${rows.length===1?'registro lido':'registros lidos'}${notes.length?' · '+notes.join(' · '):''}</p>
  <div class="batchTotals" aria-live="polite"></div>
- <div class="batchLegend">Meta de 8h58 até 30/11/2026 e de 8h24 desde 01/12/2026. Para duas batidas, escolha Descontar ou Folga. Sem escolha, o saldo fica pendente. DSR e Compensado entram como folga.</div>
+ <div class="batchLegend">Meta de 8h48 até 30/11/2026 e de 8h24 desde 01/12/2026. Para duas batidas, escolha Descontar ou Folga. Sem escolha, o saldo fica pendente. DSR e Compensado entram como folga.</div>
  ${existing?'<p class="attention">Marque “Substituir” apenas nas datas que deseja atualizar. A versão anterior fica no histórico.</p>':''}
  <div class="row batchTools"><label class="check"><input type="checkbox" id="allNew">Selecionar novos</label>${btn('revisePaste','Editar texto','','text')}</div>
  <div class="batchRows">${rows.map(previewLine).join('')}</div></div>`,()=>{

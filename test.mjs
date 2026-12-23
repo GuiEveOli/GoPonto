@@ -54,14 +54,14 @@ console.log('Simulação local do Apps Script OK (chave, leitura, reenvio, confl
 const old='2026-11-30',newDate='2026-12-01'
 const both={[old]:{kind:'Trabalho',t},[newDate]:{kind:'Trabalho',t}}
 const before=JSON.stringify(both)
-assert.equal(info(old,both,d).balance,-34)
+assert.equal(info(old,both,d).balance,-24)
 assert.equal(info(newDate,both,d).balance,0)
-assert.equal(summary([old,newDate],both,d).balance,-34)
-assert.equal(summary([old,newDate],both,d).expected,1042)
-assert.equal(summary([old,newDate],{},old).remainingMinutes,1042)
-assert.equal(summary(period,{},d).expected,66*504+3*34)
+assert.equal(summary([old,newDate],both,d).balance,-24)
+assert.equal(summary([old,newDate],both,d).expected,1032)
+assert.equal(summary([old,newDate],{},old).remainingMinutes,1032)
+assert.equal(summary(period,{},d).expected,66*504+3*24)
 assert.equal(JSON.stringify(both),before)
-for(const [date,target,lunch] of [['2025-11-03',538,70],[old,538,70],[newDate,504,90],['2027-11-30',504,90]]){
+for(const [date,target,lunch] of [['2025-11-03',528,70],[old,528,70],[newDate,504,90],['2027-11-30',504,90]]){
  const atBreak=info(date,{[date]:{kind:'Trabalho',t:['08:00','12:00']}},date,720)
  assert.equal(atBreak.exit,480+target+lunch)
  assert.equal(atBreak.lunch,lunch)
@@ -73,13 +73,20 @@ for(const [date,target,lunch] of [['2025-11-03',538,70],[old,538,70],[newDate,50
  }
 }
 assert.equal(info(old,{[old]:{kind:'Extra',t}},d).balance,504)
-assert.equal(info(old,{[old]:{kind:'Trabalho',t:['08:00','12:00','13:10','18:08']}},d).balance,0)
+const oldTimes=['08:00','12:00','13:10','17:58']
+assert.equal(daily(oldTimes).total,528)
+assert.equal(info(old,{[old]:{kind:'Trabalho',t:oldTimes}},d).balance,0)
+assert.equal(clock(info(old,{[old]:{kind:'Trabalho',t:oldTimes.slice(0,2)}},old,720).exit),'17:58')
 const nov={...evt,key:old,id:randomUUID()}
 const dec={...evt,key:newDate,id:randomUUID()}
 const absent={...evt,key:'2026-11-26',id:randomUUID(),kind:'Falta',t:[]}
 assert.equal(post([nov,dec,absent]).escala,3)
-assert.deepEqual(data.slice(-3).map(row=>row[7]),['-34','0','-538'])
+assert.deepEqual(data.slice(-3).map(row=>row[7]),['-24','0','-528'])
 const intact=JSON.stringify(data)
+data.at(-3)[7]='-34'
+data.at(-1)[7]='-538'
+post([])
+assert.equal(JSON.stringify(data),intact)
 data.at(-3)[7]='0'
 data.at(-1)[7]='-504'
 assert.equal(post([]).escala,3)
@@ -114,8 +121,8 @@ for(const [v,total,balance] of [[discounted,350,-154],[excused,504,0]]){
 }
 const afternoon={...discounted,key:'2026-12-03',t:['13:30','17:30']}
 assert.equal(daytime(afternoon).balance,-264)
-assert.equal(daytime({...afternoon,key:old}).balance,-298)
-assert.equal(daytime({...afternoon,key:old,half:'Folga'}).total,538)
+assert.equal(daytime({...afternoon,key:old}).balance,-288)
+assert.equal(daytime({...afternoon,key:old,half:'Folga'}).total,528)
 assert.equal(daytime({...discounted,t}).balance,0)
 data.push([afternoon.key,'Trabalho',...afternoon.t,'','','','',toSheet(afternoon,2).note,evt.at,randomUUID(),''])
 assert.equal(post([]).all.at(-1).half,'Descontar')

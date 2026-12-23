@@ -3,7 +3,7 @@ const TOKEN = 'INSIRA_CHAVE';
 const PLANILHA = 'ID_DA_PLANILHA';
 function saldoDoDia(date,kind,t,half){
   if(half==='Folga')return 0;
-  const target=date<'2026-12-01'?538:504;
+  const target=date<'2026-12-01'?528:504;
   if(kind==='Falta'||kind==='Compensação')return -target;
   const [a,b,c,d]=t.map(x=>Number(x.slice(0,2))*60+Number(x.slice(3)));
   if(half==='Descontar')return b-a-target;
@@ -37,7 +37,7 @@ function doPost(e){
       if(legacy){
         v.half=legacy[1];v.note=note.slice(legacy[0].length);
         const diff=saldoDoDia(date,kind,v.t,v.half);
-        if(total==='')corrections.push([all.length+2,duracao(diff+(date<'2026-12-01'?538:504)),7]);
+        if(total==='')corrections.push([all.length+2,duracao(diff+(date<'2026-12-01'?528:504)),7]);
         if(balance==='')corrections.push([all.length+2,diff]);
       }
       if(kind==='Removido')v.deleted=true;
@@ -45,7 +45,7 @@ function doPost(e){
       // Só corrigir o saldo calculado pela regra antiga. Preservar batidas e ajustes manuais.
       if(/^\d{4}-\d{2}-\d{2}$/.test(date)&&date<'2026-12-01'&&['Trabalho','Falta','Compensação'].includes(kind)){
         const expected=saldoDoDia(date,kind,v.t);
-        if(expected!==''&&String(expected+34)===balance)corrections.push([all.length+2,expected]);
+        if(expected!==''&&(String(expected+24)===balance||String(expected-10)===balance))corrections.push([all.length+2,expected]);
       }
       all.push(v);last.set(key,id);seen.add(id);
     }
@@ -58,7 +58,7 @@ function doPost(e){
       if(!/^\d{4}-\d\d-\d\d$/.test(date)||transfer&&(!key.startsWith('saldo-')||!Number.isInteger(v.value))||typeof note!=='string'||note.length>300||!Array.isArray(t)||t.length>4||t.some((x,i)=>!/^([01]\d|2[0-3]):[0-5]\d$/.test(x)||i&&x<=t[i-1]))throw Error();
       const [a,b,c,d]=t.map(x=>Number(x.slice(0,2))*60+Number(x.slice(3)));
       if(half&&(kind!=='Trabalho'||t.length!==2||!['Descontar','Folga'].includes(half)))throw Error();
-      const total=half==='Folga'?(date<'2026-12-01'?538:504):half==='Descontar'?b-a:t.length===4?b-a+d-c:null;
+      const total=half==='Folga'?(date<'2026-12-01'?528:504):half==='Descontar'?b-a:t.length===4?b-a+d-c:null;
       const balance=transfer?v.value:saldoDoDia(date,kind,t,half);
       rows.push([date,half?'Meio período · '+half:kind,t[0]||'',half?'':t[1]||'',t[2]||'',half?t[1]:t[3]||'',duracao(total),String(balance),note?"'"+note:'',at,id,prev]);
       all.push(v);last.set(key,id);seen.add(id);
