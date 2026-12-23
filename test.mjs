@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {daily,range,summary,info,reminders,validate,now,clock,recovery} from './client/core.js'
+import {daily,range,summary,info,reminders,validate,now,clock,recovery,add,br,hours,schedule,MAX,minutes} from './client/core.js'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import {randomUUID} from 'node:crypto'
@@ -148,3 +148,31 @@ assert.equal(recovery({...simulation,balance:0,full:0,partial:1,partialWork:252}
 assert.equal(recovery({...simulation,full:0,partial:0,extra:0}).cycleBalance,91)
 assert.equal(recovery({...simulation,partialWork:504}),null)
 console.log('Simulação de recuperação, faltas, feriados, limites e projeção do ciclo OK')
+
+// Renderização da lista completa e atualização da previsão pelo controle deslizante.
+const appSource=fs.readFileSync(new URL('./client/app.js',import.meta.url),'utf8')
+const historyContext={summary,period:['2026-11-26','2027-02-25'],db:{},today:'2026-12-23',view:'Lista',intro:()=>'',newBtn:()=>'',filters:()=>'',btn:()=>'',row:r=>'<i data-date="'+r.d+'"></i>',val:()=>''}
+const historyHtml=vm.runInNewContext(appSource.slice(appSource.indexOf('function historyPage(){'),appSource.indexOf('function calendar(rows){'))+'\nhistoryPage()',historyContext)
+assert.equal((historyHtml.match(/data-date=/g)||[]).length,92)
+assert.match(historyHtml,/data-date="2027-02-25"/)
+assert.match(historyHtml,/data-date="2026-11-26"/)
+assert.doesNotMatch(historyHtml,/class="row pages"/)
+const sliderNodes=Object.fromEntries(Object.entries({recFull:'1',recPartial:'1',recWork:'06:00',recExtra:'30',recStart:'2026-12-24',recResult:'',recExtraValue:'',recExtraScale:''}).map(([k,v])=>['#'+k,{value:v,validity:{valid:true},innerHTML:'',setAttribute(){}}]))
+const sliderDraft={recFull:'1',recPartial:'1',recWork:'06:00',recExtra:'30',recStart:'2026-12-24'}
+const sliderContext={range,summary,add,br,hours,minutes,schedule,MAX,recovery,today:'2026-12-23',db:{'saldo-2026-11-26':{value:91}},recoveryDraft:sliderDraft,$:id=>sliderNodes[id],val:n=>hours(n,true),field:()=>'',title:()=>'',esc:String}
+vm.createContext(sliderContext)
+vm.runInContext(appSource.slice(appSource.indexOf('const number=id=>'),appSource.indexOf('function compute(){')),sliderContext)
+const sliderHtml=vm.runInContext('recoveryCard({balance:91})',sliderContext)
+assert.match(sliderHtml,/id="recExtra" type="range" min="0" max="96" step="1"/)
+vm.runInContext('computeRecovery()',sliderContext)
+assert.equal(sliderNodes['#recExtraValue'].textContent,'30 min')
+assert.match(sliderNodes['#recResult'].innerHTML,/25\/01\/2027/)
+sliderNodes['#recExtra'].value='96'
+vm.runInContext('computeRecovery()',sliderContext)
+assert.equal(sliderNodes['#recExtraValue'].textContent,'1h36 (96 min)')
+assert.match(sliderNodes['#recResult'].innerHTML,/6 dias úteis/)
+sliderNodes['#recExtra'].value='0'
+vm.runInContext('computeRecovery()',sliderContext)
+assert.match(sliderNodes['#recResult'].innerHTML,/Sem previsão/)
+assert.equal(sliderDraft.recExtra,'0')
+console.log('Histórico completo e controle deslizante da recuperação OK')

@@ -8,7 +8,7 @@ const $=s=>document.querySelector(s),main=$('main'),dlg=$('dialog')
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 const read=(k,f)=>JSON.parse(localStorage.getItem('gp:'+k)??'null')??f
 function put(k,v){localStorage.setItem('gp:'+k,JSON.stringify(v))}
-let {today,time,sec,n}=now(),period=range('Ciclo',today),mode='Ciclo',view='Lista',page=0
+let {today,time,sec,n}=now(),period=range('Ciclo',today),mode='Ciclo',view='Lista'
 let tab='home',prefs=read('prefs',{enabled:true,times:['08:00','12:00','13:30','17:54'],adapt:true,dark:false})
 let log=read('log',[]),db={},syncing=false,err='',conflicts={},installEvent,toastTimer
 let generation=read('generation',0),clearing=false
@@ -91,17 +91,16 @@ function draw(){
  if(tab==='calc')compute()
 }
 function changeTab(id){
- tab=id;mode=id==='history'?'Mês':'Ciclo';period=range(mode,today);page=0;draw();window.scrollTo(0,0)
+ tab=id;mode=id==='history'?'Mês':'Ciclo';period=range(mode,today);draw();window.scrollTo(0,0)
 }
 function filters(){
  return `<div class="filters"><select aria-label="Período" id="mode">${opts(['Dia','Semana','Mês','Ciclo','Personalizado'],mode)}</select><div class="dates">${mode==='Personalizado'?`<input type="date" id="from" aria-label="De" value="${period[0]}"> a <input type="date" id="to" aria-label="Até" value="${period[1]}">`:`${ib('prev','prev','Período anterior')}<b>${mode==='Mês'?cap(long(period[0],{month:'long',year:'numeric'})):mode==='Dia'?br(period[0]):period.map(br).join(' a ')}</b>${ib('next','next','Próximo período')}`}</div>${btn('reset','Atual','','text')}</div>`
 }
 function historyPage(){
- const s=summary(period,db,today),all=s.rows.slice().reverse(),offset=page*14
+ const s=summary(period,db,today),all=s.rows.slice().reverse()
  const cal=view==='Calendário'
  return intro('Histórico','Consulte ou ajuste as marcações de cada dia.',newBtn())+`<section class="card"><div class="row flex">${filters()}<div class="toggle">${['Lista','Calendário'].map((v,i)=>btn('view:'+v,v,i?'calendar':'list',v===view?'selected':'')).join('')}</div></div>
- ${cal?calendar(s.rows):`<div class="full"><div class="record caption"><span>Data</span><span class="stamps">Marcações</span><span>Computado</span><span>Saldo</span><span>Situação</span></div>${all.slice(offset,offset+14).map(r=>row(r)).join('')}</div>
- <div class="row pages">${page>0?btn('less','Anteriores','','text'):'<span></span>'}${offset+1}–${Math.min(offset+14,all.length)} de ${all.length} dias${all.length>offset+14?btn('more','Próximos','','text'):'<span></span>'}</div>`}
+ ${cal?calendar(s.rows):`<div class="full"><div class="record caption"><span>Data</span><span class="stamps">Marcações</span><span>Computado</span><span>Saldo</span><span>Situação</span></div>${all.map(r=>row(r)).join('')}</div>`}
  <div class="row summary"><span>${s.worked} ${s.worked===1?'dia trabalhado':'dias trabalhados'} · ${s.pending} ${s.pending===1?'pendente':'pendentes'}</span>${val(s.balance)}</div></section>`
 }
 function calendar(rows){
@@ -155,8 +154,12 @@ function recoveryCard(s){
  ${field('Faltas integrais (dias)','recFull',recoveryDraft.recFull,'number','min="0" max="366" step="1"')}
  ${field('Dias com meio período','recPartial',recoveryDraft.recPartial,'number','min="0" max="366" step="1"')}
  ${field('Horas trabalhadas no dia parcial','recWork',recoveryDraft.recWork,'time')}
- ${field('Hora extra por dia (min)','recExtra',recoveryDraft.recExtra,'number','min="0" max="'+(MAX-schedule(start).target)+'" step="1"')}
  ${field('Início do planejamento','recStart',start,'date','min="'+add(today,1)+'" max="'+add(today,3660)+'"')}
+ <div class="recoverySlider">
+ <div class="row"><label for="recExtra">Hora extra por dia</label><output id="recExtraValue" for="recExtra">${esc(recoveryDraft.recExtra)} min</output></div>
+ <input id="recExtra" type="range" min="0" max="${MAX-schedule(start).target}" step="1" value="${esc(recoveryDraft.recExtra)}">
+ <div class="recoveryScale" id="recExtraScale" aria-hidden="true"></div>
+ </div>
  </div>
  <div id="recResult" aria-live="polite"></div>
  <p class="muted recoveryNote">Faltas primeiro, extras nos dias úteis seguintes. Dias parciais descontam apenas as horas restantes da jornada. Exclui sábados, domingos, Natal, Ano Novo e dias sem expediente cadastrados. Outros lançamentos futuros não entram na simulação. Nenhum registro será alterado.</p>
@@ -164,9 +167,16 @@ function recoveryCard(s){
 }
 function computeRecovery(){
  const cy=range('Ciclo',today),start=$('#recStart').value,shift=schedule(start||today)
- $('#recExtra').max=MAX-shift.target
+ const slider=$('#recExtra'),limit=MAX-shift.target
+ slider.max=limit
+ slider.value=String(Math.min(limit,Math.max(0,Number(slider.value))))
+ recoveryDraft.recExtra=slider.value
+ const extra=number('#recExtra'),extraText=extra<60?extra+' min':hours(extra)+' ('+extra+' min)'
+ $('#recExtraValue').textContent=extraText
+ slider.setAttribute('aria-valuetext',extra+' minutos')
+ $('#recExtraScale').innerHTML=[0,30,60,limit].filter((v,i,a)=>v<=limit&&a.indexOf(v)===i).map(v=>`<span style="left:${v/limit*100}%">${v===0?'0 min':v===limit?hours(v):v===60?'1h':'30 min'}</span>`).join('')
  $('#recWork').disabled=number('#recPartial')===0
- const full=number('#recFull'),partial=number('#recPartial'),extra=number('#recExtra')
+ const full=number('#recFull'),partial=number('#recPartial')
  const work=partial?minutes($('#recWork').value):0
  const valid=numeric('#recFull','#recPartial','#recExtra')&&$('#recStart').value&&$('#recStart').validity.valid&&(!partial||($('#recWork').value&&work<shift.target))
  const p=valid?recovery({balance:summary(cy,db,today).balance,start,cycleEnd:cy[1],full,partial,partialWork:work,extra,db}):null
@@ -304,7 +314,7 @@ function acceptReset(next){
  localStorage.removeItem('gp:supabaseSync')
  put('generation',next)
  generation=next
- log=[];index();pendingRemote=[];conflicts={};err='';page=0
+ log=[];index();pendingRemote=[];conflicts={};err=''
  if(dlg.open)dlg.close()
  draw()
 }
@@ -472,7 +482,7 @@ async function notify(text){
 function tick(){
  const cur=now(),changed=cur.today!==today||time!==cur.time,dayChange=today!==cur.today
  ;({today,time,sec,n}=cur)
- if(dayChange&&mode!=='Personalizado'){period=range(mode,today);page=0}
+ if(dayChange&&mode!=='Personalizado'){period=range(mode,today)}
  if(dayChange||changed&&tab==='home')draw()
  if($('#clock'))$('#clock').innerHTML=time+'<span>:'+sec+'</span>'
  if(!changed)return
@@ -500,9 +510,8 @@ document.addEventListener('click',async e=>{
  case 'reminders':reminderSettings();break
  case 'prev':case 'next':case 'reset':
  if(mode==='Personalizado')mode=tab==='history'?'Mês':'Ciclo'
- period=range(mode,a==='prev'?add(period[0],-1):a==='next'?add(period[1],1):today);page=0;draw();break
- case 'view':view=arg;page=0;draw();break
- case 'more':case 'less':page+=a==='more'?1:-1;draw();break
+ period=range(mode,a==='prev'?add(period[0],-1):a==='next'?add(period[1],1):today);draw();break
+ case 'view':view=arg;draw();break
  case 'carry':carry();break
  case 'connect':connect();break
  case 'legacy':await legacy();break
@@ -519,15 +528,15 @@ document.addEventListener('click',async e=>{
 })
 main.onchange=e=>{
  if(e.target.id==='mode'){
- mode=e.target.value;period=range(mode==='Personalizado'?'Mês':mode,today);page=0;draw()
+ mode=e.target.value;period=range(mode==='Personalizado'?'Mês':mode,today);draw()
  }else if(['from','to'].includes(e.target.id)){
  const dates=[$('#from').value,$('#to').value]
  if(!days(...dates).length){
  if(dates[0]&&dates[1]&&dates[0]>dates[1]){const d=e.target.value;period=[d,d]}
  else toast('Confira as datas. Use um período de até 10 anos.')
- page=0;draw();return
+ draw();return
  }
- period=dates;page=0;draw()
+ period=dates;draw()
  }
 }
 main.oninput=e=>{
@@ -612,7 +621,7 @@ function importPreview(raw,rows){
   dlg.close()
   const keys=chosen.map(r=>r.key).sort()
   if(keys.length&&days(keys[0],keys.at(-1)).length){
-   tab='history';mode='Personalizado';period=[keys[0],keys.at(-1)];page=0;view='Lista'
+   tab='history';mode='Personalizado';period=[keys[0],keys.at(-1)];view='Lista'
   }
   draw()
   window.scrollTo(0,0)

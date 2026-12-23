@@ -70,7 +70,7 @@ h2{display:flex;align-items:center;gap:11px;font-size:1.125rem;letter-spacing:-.
 .step div{background:var(--pale);border:1px solid var(--line);box-shadow:0 0 0 6px var(--surface);margin-bottom:4px}
 .step.current div{border-color:var(--green);background:var(--mint);color:var(--green)}
 .step.done div{background:#00816f;color:white;border-color:transparent}
-.step span,.bankdate,.limits,.credits div span,.balance span,footer,.muted,dialog p,.metric,.pages,.summary,li,summary{font-size:.895rem;color:var(--sub)}
+.step span,.bankdate,.limits,.credits div span,.balance span,footer,.muted,dialog p,.metric,.summary,li,summary{font-size:.895rem;color:var(--sub)}
 .step b,.limits b,.metric b{color:var(--fg)}
 .limits{margin-top:auto;border-top:1px solid var(--line);padding-top:19px}
 .limits span{gap:7px}
@@ -107,10 +107,9 @@ footer svg{width:17px}
 .toggle{background:var(--pale);border-radius:12px;padding:4px;gap:3px}
 .toggle button{padding:8px 12px;border-radius:9px;font-size:.875rem}
 .toggle .selected{background:var(--surface);box-shadow:var(--shadow)}
-.dates,.summary,.pages{font-size:.9rem}
+.dates,.summary{font-size:.9rem}
 .full .record{grid-template-columns:1fr 2.45fr 1fr .8fr 1.2fr 22px;gap:18px}
 .full .record svg{color:var(--sub)}
-.pages{padding-top:16px}
 .calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;text-align:center}
 h3{margin:24px 0 12px;letter-spacing:-.03em}
 .calendar button{padding:10px 0;flex-direction:column;border-radius:9px;border:1px solid var(--line);min-height:72px}
@@ -277,3 +276,12 @@ body.locked {background:radial-gradient(ellipse at 50% 0,var(--mint),transparent
 .recoveryEnd b{font-size:1.65rem}
 .recoveryNote{margin-bottom:0}
 @media(max-width:700px){.recoveryResults{grid-template-columns:repeat(2,minmax(0,1fr))}.recoveryResults b{font-size:1.12rem}}
+
+.recoverySlider{grid-column:1/-1;background:var(--pale);border-radius:12px;padding:15px 18px 13px;margin-top:4px;min-width:0}
+.recoverySlider label{margin:0;font-weight:600}
+.recoverySlider output{font-size:1.15rem;font-weight:700;color:var(--green);white-space:nowrap}
+.recoverySlider input[type=range]{appearance:auto;accent-color:var(--green);cursor:pointer;background:transparent;border:0;padding:0;width:100%;min-height:28px;height:28px;margin:10px 0 3px}
+.recoveryScale{position:relative;height:20px;margin:0 7px;font-size:.8rem;color:var(--sub)}
+.recoveryScale span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.recoveryScale span:first-child{transform:none;left:0}
+.recoveryScale span:last-child{transform:translateX(-100%)}
