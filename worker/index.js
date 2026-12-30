@@ -1,3 +1,4 @@
+import {devices} from './devices.js'
 import {widget} from './widget.js'
 
 // Uso individual. Na Vercel, a função exige um e-mail autorizado no servidor.
@@ -81,7 +82,11 @@ async function sync(request,env){
    return reply({revoked:r.ok})
   }
   const isWidget=op==='widget_status'||op==='widget_punch'
-  if(!isWidget&&!['sync','status','link','clear'].includes(op))return bad()
+  const manage=['device_create','device_list','device_revoke'].includes(op)
+  const deviceRequest=user=>devices({data,user,owner,send,secret:env.GOPONTO_DB_TOKEN,receivedAt,widget,reply})
+  if(op==='device_pair')return deviceRequest()
+  if('deviceToken' in data)return isWidget?deviceRequest():bad()
+  if(!isWidget&&!manage&&!['sync','status','link','clear'].includes(op))return bad()
   if(op==='sync'&&(!Array.isArray(data.events)||data.events.length>500))return bad()
   if(op==='clear'&&data.confirm!=='LIMPAR')return bad()
   if(['clear','sync'].includes(op)&&!Number.isSafeInteger(data.generation))return bad()
@@ -91,6 +96,7 @@ async function sync(request,env){
   const user=await r.json()
   if(!user.id||!user.email_confirmed_at||!user.identities?.some(i=>i.provider==='email'))return expired()
   if(!allowed(user.email))return bad('account',403)
+  if(manage)return deviceRequest(user)
   if(isWidget){
    const result=await widget(data,user.id,rpc,receivedAt)
    return reply(result.body,result.status)

@@ -11,7 +11,9 @@ const core=readFileSync('client/core.js','utf8').replace(/^export /gm,'')
 const widget=readFileSync('worker/widget.js','utf8')
  .replace(/^import .* from '\.\.\/client\/core\.js'$/m,()=>core)
  .replace('export async function widget','async function widget')
+const devices=readFileSync('worker/devices.js','utf8').replace(/^export /gm,'')
 const source=readFileSync('worker/index.js','utf8')
+ .replace("import {devices} from './devices.js'",()=>devices)
  .replace("import {widget} from './widget.js'",()=>`const widget=(()=>{
 ${widget}
 return widget

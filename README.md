@@ -17,6 +17,7 @@ PWA de uso individual para registro de ponto e acompanhamento do banco de horas.
 Use Node.js 24 com npm e Bash. O projeto não tem dependências externas de execução.
 
 ```sh
+npm ci
 npm test
 ```
 
@@ -127,3 +128,34 @@ Se o servidor já registrou o mesmo pedido, devolve o comprovante original.
 
 Uma tentativa que nunca chegou ao servidor só poderá registrar o horário da nova tentativa.
 Não reenvie automaticamente uma batida antiga. Ações pendentes locais do PWA só aparecem após sincronizar.
+
+## Vincular um iPhone ao Scriptable · fase 2
+
+### Instalação no servidor
+
+1. Se o GoPonto já usa o portal, execute apenas [database/devices.sql](database/devices.sql) uma vez no editor SQL do Supabase. Em uma instalação nova, a ordem é `schema.sql`, `portal.sql` e `devices.sql`.
+2. Publique a aplicação com as variáveis atuais. A migração adiciona uma tabela privada e uma função RPC, sem alterar batidas ou a autenticação existente. Sem a migração, as funções de dispositivos ficam indisponíveis e o PWA continua usando a API original.
+3. Execute `npm ci` e `npm test` com Node.js 24 para validar a aplicação localmente. O PGlite é usado só nos testes. O teste cria um PostgreSQL em memória e substitui a autenticação e o transporte HTTP por simulações.
+
+### No iPhone
+
+1. No GoPonto em HTTPS, abra **Configurações → Integrações → Scriptable**. Toque em **Copiar script de vinculação**.
+2. No Scriptable, crie um script pelo botão **+**, cole o conteúdo e salve. O endereço do GoPonto já vem preenchido.
+3. Volte ao GoPonto, dê um nome ao aparelho e gere o código. Copie o código e execute o script no Scriptable. Confira o domínio e cole o código no campo protegido. Não coloque o código no editor.
+4. Toque em **Atualizar** no GoPonto para conferir o aparelho e o último acesso. Use **Revogar** se não reconhecer um dispositivo, trocar de aparelho ou perder o acesso. Sair do PWA não revoga os aparelhos. Antes de substituir um vínculo local, revogue o anterior.
+
+O código vale por 10 minutos, só pode ser usado uma vez e é invalidado ao gerar outro. É possível cancelar um código pendente. O script desta etapa faz apenas a vinculação. A interface do widget será instalada separadamente.
+
+### Contrato da API
+
+As operações usam os mesmos cabeçalhos e endereço da fase 1.
+
+| Operação | Campos enviados além de `op` | Resultado |
+| --- | --- | --- |
+| `device_create` | `access`, `name` (1 a 48 caracteres) | `id`, `code`, `expiresAt` |
+| `device_list` | `access` | `devices` com ID, nome, data de vínculo, último acesso e vencimento de código pendente |
+| `device_revoke` | `access`, `id` | `revoked` para aparelho ou código pendente |
+| `device_pair` | `code` | `id`, `name`, `deviceToken` retornado uma única vez |
+| `widget_status`, `widget_punch` | Mesmo contrato da fase 1, substituindo `access` por `deviceToken` | Resumo e, na batida, comprovante |
+
+O script grava `{site, id, deviceToken}` em JSON no Keychain sob `GoPonto.device.v1`. A API não recebe senha do Scriptable. O banco recebe apenas hashes dos códigos e credenciais. O token do aparelho permanece válido até revogação, inclusive após sair do PWA. Em caso de `401 device`, vincule novamente. Em caso de `401 pairing`, verifique a lista e gere outro código. A credencial não permite editar histórico, gerenciar aparelhos ou limpar dados.
