@@ -14,8 +14,8 @@ export const weekday=d=>day(d)>0&&day(d)<6
 export const br=d=>d.split('-').reverse().join('/')
 export const long=(d,opts)=>date(d).toLocaleDateString('pt-BR',{timeZone:'UTC',...opts})
 export const cap=s=>s[0].toUpperCase()+s.slice(1)
-export function now(){
- const parts=Object.fromEntries(new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(p=>[p.type,p.value]))
+export function now(instant=new Date()){
+ const parts=Object.fromEntries(new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(instant).map(p=>[p.type,p.value]))
  const {year,month,day,hour,minute,second}=parts
  return {today:[year,month,day].join('-'),time:hour+':'+minute,sec:second,n:+hour*60+(+minute)}
 }

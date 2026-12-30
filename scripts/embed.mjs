@@ -6,5 +6,14 @@ for(const name of readdirSync('client')){
  if(!type||name.startsWith('.'))throw Error(name)
  assets['/'+name]=[type,readFileSync('client/'+name).toString('base64')]
 }
+// O Worker publicado é um único módulo. A Vercel usa os imports originais.
+const core=readFileSync('client/core.js','utf8').replace(/^export /gm,'')
+const widget=readFileSync('worker/widget.js','utf8')
+ .replace(/^import .* from '\.\.\/client\/core\.js'$/m,()=>core)
+ .replace('export async function widget','async function widget')
 const source=readFileSync('worker/index.js','utf8')
+ .replace("import {widget} from './widget.js'",()=>`const widget=(()=>{
+${widget}
+return widget
+})()`)
 writeFileSync('dist/server/index.js',source.replace('/*BUILD_ASSETS*/{}',JSON.stringify(assets)))

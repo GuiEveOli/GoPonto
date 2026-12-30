@@ -67,3 +67,63 @@ As chaves e os registros pessoais não fazem parte deste repositório. O arquivo
 - `database/` contém os scripts de banco e a integração legada.
 - `scripts/` contém a compilação e a validação do módulo.
 - A licença das fontes está em `client/OFL.txt`.
+
+## API do widget · fase 1
+
+Use `POST /api/portal` por HTTPS com os cabeçalhos `Content-Type: application/json` e
+`x-goponto-client: 2`. As operações usam a sessão existente do titular vinculado.
+A vinculação de aparelhos e a interface do Scriptable ficam para as próximas etapas.
+Não grave a sessão em arquivos versionados. O segredo do banco fica no servidor.
+
+### Consultar
+
+Envie `{"op":"widget_status","access":"<sessão>"}`. A consulta não cria registros.
+Exemplo de resumo durante o expediente em São Paulo, com saldo de 91 minutos no ciclo.
+
+```json
+{
+  "date": "2026-12-30", "time": "16:00", "generation": 3,
+  "revision": "b31c82cb-36d9-4189-80e7-8928bf30e488",
+  "status": "working", "kind": "Trabalho", "punches": ["08:00","12:00","13:30"],
+  "workedMinutes": 390, "targetMinutes": 504, "remainingMinutes": 114,
+  "balanceMinutes": 91, "cycle": ["2026-11-26","2027-02-25"],
+  "expectedExit": "17:54", "nextAction": "exit", "buttonLabel": "Encerrar jornada",
+  "canPunch": true, "reason": null, "warnings": []
+}
+```
+
+O saldo segue o ciclo do PWA e inclui a transferência inicial. A jornada aberta ainda não entra no saldo.
+`revision` vale `""` em um dia sem histórico. Uma remoção mantém a versão do evento de exclusão.
+A API reutiliza a sincronização do Supabase no servidor e só devolve o resumo ao dispositivo.
+Não é preciso mudar o SQL de uma instalação que já usa `database/portal.sql`.
+
+### Registrar
+
+Somente ao tocar no botão habilitado, copie `date`, `generation`, `revision` e `nextAction`
+do resumo exibido. Gere um UUID por toque e preserve o pedido até receber a confirmação.
+
+```json
+{
+  "op": "widget_punch", "access": "<sessão>",
+  "date": "2026-12-30", "generation": 3,
+  "revision": "b31c82cb-36d9-4189-80e7-8928bf30e488",
+  "nextAction": "exit", "requestId": "f3563249-f9cc-455f-ac47-b2702e79961b"
+}
+```
+
+A sequência é `entry`, `lunch_start`, `lunch_end`, `exit`. O servidor determina a hora
+na chegada do pedido em `America/Sao_Paulo`. A resposta 200 traz o resumo atualizado e
+`receipt` com `requestId`, `action`, `date` e `time` da batida confirmada.
+Se o servidor já registrou o mesmo pedido, devolve o comprovante original.
+
+| Resposta | Conduta no widget |
+| --- | --- |
+| 400 · invalid | Corrija os campos enviados. Não envie um horário ou uma lista de eventos. |
+| 401 · session / 403 · account | Renove a sessão ou verifique o titular vinculado. |
+| 409 · changed | Atualize o resumo. Exija um novo toque para outra ação. |
+| 409 · complete / non_working_day | Desative o botão para jornada encerrada ou dia bloqueado. |
+| 409 · time_order | O último registro está no mesmo minuto ou no futuro. Atualize depois ou corrija no PWA. |
+| 503 ou conexão interrompida | Consulte o resumo antes de tentar de novo. Se a batida já aparece, não faça outra. Em caso de reenvio use o mesmo pedido e UUID. |
+
+Uma tentativa que nunca chegou ao servidor só poderá registrar o horário da nova tentativa.
+Não reenvie automaticamente uma batida antiga. Ações pendentes locais do PWA só aparecem após sincronizar.

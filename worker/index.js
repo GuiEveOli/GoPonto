@@ -1,3 +1,5 @@
+import {widget} from './widget.js'
+
 // Uso individual. Na Vercel, a função exige um e-mail autorizado no servidor.
 // Para compartilhar com outros usuários é necessário separar as contas antes de abrir o site.
 const assets = /*BUILD_ASSETS*/{}
@@ -6,6 +8,7 @@ const reply = (body,status=200)=>Response.json(body,{status,headers:{
  'Cross-Origin-Resource-Policy':'same-origin'
 }})
 async function sync(request,env){
+ const receivedAt=new Date()
  const h=request.headers
  if(request.method!=='POST')return reply({error:'Método inválido'},405)
  if(h.get('x-goponto-client')!=='2'||h.get('content-type')!=='application/json'||
@@ -25,10 +28,10 @@ async function sync(request,env){
  const {op,access}=data
  const send=(path,body,headers={},method=body?'POST':'GET')=>fetch(host+path,{method,redirect:'error',
   headers:{'content-type':'application/json',apikey:env.GOPONTO_API_KEY,...headers},body:body?JSON.stringify(body):undefined})
- const rpc=async (operation,user=null)=>{
+ const rpc=async (operation,user=null,generation=data.generation??0,events=data.events)=>{
   const r=await send('/rest/v1/rpc/goponto_portal',{
-   operacao:operation,usuario:user,versao:data.generation??0,
-   eventos:operation==='sync'?data.events:[],ultima:operation==='clear'?data.last||null:null
+   operacao:operation,usuario:user,versao:generation,
+   eventos:operation==='sync'?events:[],ultima:operation==='clear'?data.last||null:null
   },{'x-goponto-key':env.GOPONTO_DB_TOKEN,'x-goponto-action':operation})
   if(!r.ok)throw Error()
   return r.json()
@@ -77,7 +80,8 @@ async function sync(request,env){
    const r=await send('/auth/v1/logout?scope=local',{},{Authorization:'Bearer '+access})
    return reply({revoked:r.ok})
   }
-  if(!['sync','status','link','clear'].includes(op))return bad()
+  const isWidget=op==='widget_status'||op==='widget_punch'
+  if(!isWidget&&!['sync','status','link','clear'].includes(op))return bad()
   if(op==='sync'&&(!Array.isArray(data.events)||data.events.length>500))return bad()
   if(op==='clear'&&data.confirm!=='LIMPAR')return bad()
   if(['clear','sync'].includes(op)&&!Number.isSafeInteger(data.generation))return bad()
@@ -87,6 +91,10 @@ async function sync(request,env){
   const user=await r.json()
   if(!user.id||!user.email_confirmed_at||!user.identities?.some(i=>i.provider==='email'))return expired()
   if(!allowed(user.email))return bad('account',403)
+  if(isWidget){
+   const result=await widget(data,user.id,rpc,receivedAt)
+   return reply(result.body,result.status)
+  }
   if(op==='link'&&data.confirm!==user.id)return bad()
   const result=await rpc(op,user.id)
   if(result.error==='account')return bad('account',403)
