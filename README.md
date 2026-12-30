@@ -185,5 +185,23 @@ Para atualizar o script depois de uma alteração no projeto, substitua o conte�
 - O botão leva a data, a geração do histórico, a versão do dia, a ação exibida e um identificador de pedido. O servidor valida esses valores e registra a hora de São Paulo. Um toque repetido no mesmo botão conserva o identificador. Uma edição concorrente requer revisar a jornada antes de tocar novamente.
 - A credencial é lida de `GoPonto.device.v1`. A última consulta é salva separadamente em `GoPonto.summary.v1`, vinculada ao aparelho e ao endereço do site. Na falta de conexão, um resumo com até 12 horas pode ser exibido apenas para consulta. Uma recusa de acesso remove o resumo salvo.
 - Se a confirmação de uma batida falhar, o script consulta o servidor sem repetir a gravação. Confira os horários antes de um novo toque. Sem conexão, use a função offline do PWA e sincronize antes de voltar ao widget.
-- O iOS decide quando atualizar em segundo plano. O script solicita nova leitura após 15 minutos durante o dia, 1 minuto se o horário ainda estiver bloqueado, 5 minutos após falha e 60 minutos após o encerramento ou em dia bloqueado.
+- O iOS decide quando atualizar em segundo plano. Durante a jornada, o servidor sugere a próxima leitura em até 15 minutos, antecipando a consulta perto das mudanças de estado. O script solicita nova leitura em 1 minuto para horários repetidos, 5 minutos após falha e até 60 minutos após o encerramento ou em dia bloqueado.
 - `npm test` executa o script com as APIs do Scriptable simuladas, o Worker compilado e PostgreSQL em memória. Para validar no iPhone, confira a prévia, a atualização e o próximo registro real no histórico do PWA após sincronizar.
+
+## Regras de jornada no widget · fase 4
+
+O PWA e a API usam a função `punchPlan` de `client/core.js` para decidir a próxima batida, horários, avisos e saldo. Os campos da fase 3 continuam disponíveis. A nova versão dispensa migração SQL e mantém a vinculação do iPhone.
+
+Para atualizar, abra **Configurações → Integrações → Scriptable → Copiar script do widget** após a publicação. Substitua o conteúdo do script **GoPonto** no Scriptable, salve e execute uma vez. Use a seta no widget para consultar os dados atualizados. Não execute novamente o script de vinculação.
+
+| Situação | O que aparece |
+| --- | --- |
+| Antes do almoço | Horário limite para a pausa e aviso nos últimos 10 minutos antes de atingir 6h seguidas. |
+| Durante o almoço | Retorno sugerido pela escala. O widget grande também mostra a duração da pausa e a janela entre 1h e 2h. |
+| Após o retorno | A saída limite considera o primeiro limite atingido entre 6h seguidas e 10h trabalhadas. O widget grande mostra quanto ainda pode ser feito de extra. |
+| Dia encerrado | Saldo do dia separado do banco trimestral. As horas do dia entram no banco quando a jornada é concluída. |
+| Meio período | A opção Folga completa o crédito da jornada. Descontar computa só o tempo trabalhado. A decisão continua no PWA. |
+
+Para uma jornada normal de 8h24 com almoço previsto de 1h30, o teto diário de 10h permite até 1h36 de extra. Se o primeiro turno durou 3h, o limite de 6h no segundo turno reduz a extra possível para 36 minutos. Os dias anteriores a dezembro de 2026 mantêm a escala de 8h48 e intervalo previsto de 1h10.
+
+Os alertas de intervalo e jornada são informativos. O registro continua disponível para salvar o horário real mesmo após ultrapassar um limite. Horários repetidos ou fora de ordem, um dia já encerrado e dias registrados como folga, férias ou outros tipos sem trabalho não aceitam outra batida. Um fim de semana sem registro prévio permite iniciar uma jornada Extra. O widget exibe a última consulta e os avisos dependem das atualizações que o iOS permite.
