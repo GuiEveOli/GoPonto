@@ -1,3 +1,4 @@
+import {scriptable} from './devices.js'
 import {portal,account,logout} from './auth.js'
 import {valid,merge,pending,outgoing,reconcile} from './cloud.js'
 import {parseBatch,batchEvents} from './import.js'
@@ -304,7 +305,7 @@ function carry(){
  modal('Transferência entre ciclos',`<p>O trimestre começa em zero. Se desejar, transfira o saldo anterior de ${val(s)} ou registre outro valor em minutos. Use um número negativo para débito.</p>${field('Saldo inicial em minutos','carry',plain(db[k])?.value??s,'number','min="-999999" max="999999" required')}${journal(k)}`,()=>{if(save(k,{kind:'Transferência',t:[],value:number('#carry'),note:number('#carry')+' min'}))dlg.close()})
 }
 function settings(){
- modal('Configurações',`<div class="settings">${[['connect','cloud','Supabase',syncLabel()],['reminders','bell','Lembretes','Horários e notificações'],['theme',prefs.dark?'sun':'moon','Aparência',prefs.dark?'Tema escuro':'Tema claro'],['install','download','Instalar GoPonto','Celular ou computador'],['backup','device','Exportar dados','Histórico completo em JSON'],['restore','history','Restaurar dados','Importar arquivo do GoPonto'],['erase','trash','Limpar todos os registros','Todos os ciclos e o histórico de edições'],['logout','exit','Sair da conta',esc(account.email)]].map(([a,i,l,h])=>`<button type="button" data-act="${a}">${I(i)}<span>${l}<small>${h}</small></span>${I('next',17)}</button>`).join('')}</div>
+ modal('Configurações',`<div class="settings">${[['connect','cloud','Supabase',syncLabel()],['integrations','device','Integrações','Scriptable e aparelhos vinculados'],['reminders','bell','Lembretes','Horários e notificações'],['theme',prefs.dark?'sun':'moon','Aparência',prefs.dark?'Tema escuro':'Tema claro'],['install','download','Instalar GoPonto','Celular ou computador'],['backup','device','Exportar dados','Histórico completo em JSON'],['restore','history','Restaurar dados','Importar arquivo do GoPonto'],['erase','trash','Limpar todos os registros','Todos os ciclos e o histórico de edições'],['logout','exit','Sair da conta',esc(account.email)]].map(([a,i,l,h])=>`<button type="button" data-act="${a}">${I(i)}<span>${l}<small>${h}</small></span>${I('next',17)}</button>`).join('')}</div>
  <details><summary>Regras da jornada</summary><p>Até 30/11/2026, a jornada era de 8h48 com 1h10 de almoço. Desde 01/12/2026, são 8h24 com 1h30 de almoço.</p><p>De segunda a sexta, o intervalo pode variar de 1h a 2h. O limite é de 6h seguidas e 10h totais. O almoço previsto só serve para estimar a saída. O saldo usa as batidas reais.</p><p>No meio período, Descontar lança a diferença entre as horas trabalhadas e a meta. Folga completa a jornada com saldo zero. Falta e compensação descontam a meta da data. Férias, folga, feriado e abono não descontam. Em dias do tipo Extra, todo o período trabalhado entra como crédito.</p></details><input hidden id="file" type="file" accept=".json">`)
  $('#file').onchange=restore
 }
@@ -505,6 +506,10 @@ document.addEventListener('click',async e=>{
  case 'close':dlg.close();break
  case 'theme':prefs.dark=!prefs.dark;put('prefs',prefs);header();if(dlg.open)settings();break
  case 'settings':settings();break
+ case 'integrations':
+  modal('Integrações',`<div class="settings"><button type="button" data-act="scriptable">${I('device')}<span>Scriptable<small>Vincular iPhone e gerenciar acesso</small></span>${I('next',17)}</button></div>${btn('settings','Configurações','prev','text')}`)
+  break
+ case 'scriptable':scriptable({modal,btn,esc,toast,dlg});break
  case 'erase':eraseDialog();break
  case 'logout':if(!clearing)await logout();break
  case 'reminders':reminderSettings();break

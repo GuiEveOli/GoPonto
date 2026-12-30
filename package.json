@@ -5,6 +5,9 @@
   "scripts": {
     "build": "bash scripts/build.sh",
     "validate": "node scripts/validate-artifact.mjs",
-    "test": "npm run build && npm run validate && node test.mjs && node import.test.mjs && node cloud.test.mjs && node --test widget.test.mjs"
+    "test": "npm run build && npm run validate && node test.mjs && node import.test.mjs && node cloud.test.mjs && node --test widget.test.mjs devices.test.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.3.15"
   }
 }
