@@ -73,7 +73,7 @@ As chaves e os registros pessoais não fazem parte deste repositório. O arquivo
 
 Use `POST /api/portal` por HTTPS com os cabeçalhos `Content-Type: application/json` e
 `x-goponto-client: 2`. As operações usam a sessão existente do titular vinculado.
-A vinculação de aparelhos e a interface do Scriptable ficam para as próximas etapas.
+O widget do Scriptable usa uma credencial de aparelho, conforme as fases 2 e 3 abaixo.
 Não grave a sessão em arquivos versionados. O segredo do banco fica no servidor.
 
 ### Consultar
@@ -144,7 +144,7 @@ Não reenvie automaticamente uma batida antiga. Ações pendentes locais do PWA 
 3. Volte ao GoPonto, dê um nome ao aparelho e gere o código. Copie o código e execute o script no Scriptable. Confira o domínio e cole o código no campo protegido. Não coloque o código no editor.
 4. Toque em **Atualizar** no GoPonto para conferir o aparelho e o último acesso. Use **Revogar** se não reconhecer um dispositivo, trocar de aparelho ou perder o acesso. Sair do PWA não revoga os aparelhos. Antes de substituir um vínculo local, revogue o anterior.
 
-O código vale por 10 minutos, só pode ser usado uma vez e é invalidado ao gerar outro. É possível cancelar um código pendente. O script desta etapa faz apenas a vinculação. A interface do widget será instalada separadamente.
+O código vale por 10 minutos, só pode ser usado uma vez e é invalidado ao gerar outro. É possível cancelar um código pendente. O script desta etapa faz apenas a vinculação. Instale o widget em um segundo script conforme as instruções da fase 3.
 
 ### Contrato da API
 
@@ -159,3 +159,31 @@ As operações usam os mesmos cabeçalhos e endereço da fase 1.
 | `widget_status`, `widget_punch` | Mesmo contrato da fase 1, substituindo `access` por `deviceToken` | Resumo e, na batida, comprovante |
 
 O script grava `{site, id, deviceToken}` em JSON no Keychain sob `GoPonto.device.v1`. A API não recebe senha do Scriptable. O banco recebe apenas hashes dos códigos e credenciais. O token do aparelho permanece válido até revogação, inclusive após sair do PWA. Em caso de `401 device`, vincule novamente. Em caso de `401 pairing`, verifique a lista e gere outro código. A credencial não permite editar histórico, gerenciar aparelhos ou limpar dados.
+
+## Widget do Scriptable · fase 3
+
+O widget usa o vínculo da fase 2. Esta versão não exige nova migração SQL nem novas variáveis de ambiente. Use o Scriptable atualizado com botões interativos em um iPhone com iOS 17 ou posterior.
+
+### Instalação na Tela de Início
+
+1. Se o Scriptable já confirmou o vínculo neste iPhone, não é preciso gerar outro código. Caso contrário, faça a vinculação da fase 2 primeiro.
+2. Abra **Configurações → Integrações → Scriptable** no GoPonto. Em **3. Adicione o widget**, toque em **Copiar script do widget**. O arquivo correspondente é [GoPonto-Widget.js](client/GoPonto-Widget.js).
+3. No Scriptable, toque em **+** e cole em um novo script chamado **GoPonto**. Mantenha o script de vinculação separado. Salve e execute uma vez para conferir a prévia média. A execução manual só consulta a jornada.
+4. Na Tela de Início do iPhone, mantenha pressionada uma área vazia, abra a galeria de widgets e adicione o **Scriptable** no tamanho médio. Mantenha o widget pressionado, escolha **Editar Widget** e selecione **GoPonto** no campo **Script**. Deixe o parâmetro vazio.
+5. Confira as batidas e o saldo. A seta pede uma nova consulta. Use o botão verde apenas ao registrar uma batida real. A confirmação inclui o horário do servidor. Se o botão ainda estiver indisponível no minuto seguinte, toque na seta.
+
+Para atualizar o script depois de uma alteração no projeto, substitua o conteúdo do script **GoPonto** pela nova cópia. O vínculo permanece salvo no Keychain.
+
+| Tamanho | Conteúdo |
+| --- | --- |
+| Pequeno | Status, última batida e ação principal ou atualização |
+| Médio | Quatro horários, banco do ciclo, progresso, saída prevista, ação e atualização |
+| Grande | Resumo médio com situação da jornada, tempo restante e aviso quando disponível |
+
+### Comportamento
+
+- O botão leva a data, a geração do histórico, a versão do dia, a ação exibida e um identificador de pedido. O servidor valida esses valores e registra a hora de São Paulo. Um toque repetido no mesmo botão conserva o identificador. Uma edição concorrente requer revisar a jornada antes de tocar novamente.
+- A credencial é lida de `GoPonto.device.v1`. A última consulta é salva separadamente em `GoPonto.summary.v1`, vinculada ao aparelho e ao endereço do site. Na falta de conexão, um resumo com até 12 horas pode ser exibido apenas para consulta. Uma recusa de acesso remove o resumo salvo.
+- Se a confirmação de uma batida falhar, o script consulta o servidor sem repetir a gravação. Confira os horários antes de um novo toque. Sem conexão, use a função offline do PWA e sincronize antes de voltar ao widget.
+- O iOS decide quando atualizar em segundo plano. O script solicita nova leitura após 15 minutos durante o dia, 1 minuto se o horário ainda estiver bloqueado, 5 minutos após falha e 60 minutos após o encerramento ou em dia bloqueado.
+- `npm test` executa o script com as APIs do Scriptable simuladas, o Worker compilado e PostgreSQL em memória. Para validar no iPhone, confira a prévia, a atualização e o próximo registro real no histórico do PWA após sincronizar.

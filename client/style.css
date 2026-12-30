@@ -301,4 +301,7 @@ body.locked {background:radial-gradient(ellipse at 50% 0,var(--mint),transparent
 .devices .deviceEntry{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:9px 0}
 .deviceEntry div{min-width:0;overflow-wrap:anywhere;color:var(--fg)}
 .deviceEntry button{flex-shrink:0;max-width:33%}
-.devices :is(#manualScript,#pairResult):empty{display:none}
+.devices :is(#manualScript,#manualWidget,#pairResult):empty{display:none}
+
+.devices #installWidget{scroll-margin-top:12px}
+.devices #copyWidget{background:var(--mint);color:var(--green);border-color:var(--green)}

@@ -507,7 +507,7 @@ document.addEventListener('click',async e=>{
  case 'theme':prefs.dark=!prefs.dark;put('prefs',prefs);header();if(dlg.open)settings();break
  case 'settings':settings();break
  case 'integrations':
-  modal('Integrações',`<div class="settings"><button type="button" data-act="scriptable">${I('device')}<span>Scriptable<small>Vincular iPhone e gerenciar acesso</small></span>${I('next',17)}</button></div>${btn('settings','Configurações','prev','text')}`)
+  modal('Integrações',`<div class="settings"><button type="button" data-act="scriptable">${I('device')}<span>Scriptable<small>Vincular iPhone, instalar widget e gerenciar acesso</small></span>${I('next',17)}</button></div>${btn('settings','Configurações','prev','text')}`)
   break
  case 'scriptable':scriptable({modal,btn,esc,toast,dlg});break
  case 'erase':eraseDialog();break
