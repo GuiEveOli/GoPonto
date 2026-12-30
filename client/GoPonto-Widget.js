@@ -134,7 +134,7 @@ function symbol(parent,name,size,tint){
  image.tintColor=tint
  parent.addSpacer(4)
 }
-function header(w,s,notice){
+function header(w,s,notice,attention){
  const top=row(w)
  symbol(top,'clock.fill',15,green)
  text(top,'Go',14,ink,true)
@@ -142,7 +142,7 @@ function header(w,s,notice){
  if(!small&&s){
   top.addSpacer()
   if(notice){
-   text(top,notice,10,green,true)
+   text(top,notice,10,attention?alertColor:green,true)
    top.addSpacer()
   }else text(top,'Banco  ',11,muted)
   text(top,hours(s.balanceMinutes,true),14,s.balanceMinutes<0?alertColor:green,true)
@@ -175,28 +175,43 @@ function stamps(w,s){
   text(col,s.punches[i]||'--:--',large?19:14,s.punches[i]?ink:muted,true)
  }
 }
-function progress(w,s){
+function progress(w,s,attention){
  const line=row(w)
- text(line,hours(s.workedMinutes),large?22:13,ink,true)
+ const credited=s.creditedMinutes??s.workedMinutes
+ text(line,hours(credited),large?22:13,ink,true)
  text(line,' / '+hours(s.targetMinutes),large?14:11,muted)
  line.addSpacer()
- if(s.expectedExit)text(line,'Saída prevista  '+s.expectedExit,large?14:11,green,true)
- else text(line,s.status==='completed'?'Concluída':dateText(s.date),11,muted)
+ let caption=s.expectedExit?'Saída prevista  '+s.expectedExit:dateText(s.date)
+ if(s.status==='completed')caption=s.dayBalanceMinutes==null?'Concluída':'Concluída · '+hours(s.dayBalanceMinutes,true)
+ else if(s.returnWindow)caption=s.pauseMinutes>s.plannedLunchMinutes?'Intervalo '+hours(s.pauseMinutes):'Retorno sugerido '+s.returnWindow.suggested
+ else if(s.extraMinutes>0)caption='Extra '+hours(s.extraMinutes,true)
+ text(line,caption,large?14:11,attention||s.dayBalanceMinutes<0?alertColor:green,true)
  if(typeof w.addProgress==='function'){
   w.addSpacer(3)
-  const bar=w.addProgress(Math.min(100,100*s.workedMinutes/Math.max(1,s.targetMinutes)),{
-   style:'linear',progressColor:green,trackColor:track,thickness:large?7:4
+  const bar=w.addProgress(Math.min(100,100*credited/Math.max(1,s.targetMinutes)),{
+   style:'linear',progressColor:attention?alertColor:green,trackColor:track,thickness:large?7:4
   })
   bar.size=new Size(0,large?7:4)
  }
 }
-function detail(w,s){
+function detail(w,s,warning){
  const line=row(w)
- text(line,'Restam '+hours(s.remainingMinutes),13,muted)
+ const done=s.status==='completed'
+ text(line,done?'Trabalhadas '+hours(s.workedMinutes):'Restam '+hours(s.remainingMinutes),13,muted)
  line.addSpacer()
  text(line,dateText(s.date)+' · '+s.kind,12,muted)
- const warning=s.warnings?.find(v=>v.sev==='bad')||s.warnings?.[0]
- if(warning)text(w,warning.text,12,alertColor,true).lineLimit=2
+ if(s.returnWindow){
+  const {earliest,latest}=s.returnWindow
+  text(w,'Intervalo '+hours(s.pauseMinutes)+' · Volte entre '+earliest+' e '+latest,12,ink,true)
+  text(w,'Saída prevista '+s.expectedExit,12,muted)
+ }else if(s.half){
+  text(w,'Computadas '+hours(s.creditedMinutes)+' · '+s.half,12,ink,true)
+ }else if(s.availableExtraMinutes!=null){
+  text(w,'Saída limite '+s.exitBy+' · Extra disponível '+hours(s.availableExtraMinutes),12,ink,true)
+ }else if(!done&&s.maxExtraMinutes!=null){
+  text(w,'Almoço previsto '+hours(s.plannedLunchMinutes)+' · Extra até '+hours(s.maxExtraMinutes),12,muted)
+ }
+ if(warning)text(w,warning.text,12,warning.sev==='ok'?green:alertColor,true).lineLimit=2
 }
 function draw(model){
  const w=new ListWidget()
@@ -204,9 +219,13 @@ function draw(model){
  w.setPadding(10,small?10:14,10,small?10:14)
  const {state:s,device,message,offline,error}=model
  const supported=typeof w.addButton==='function'
- const minutes=!s||offline?5:s.reason==='time_order'?1:s.status==='completed'||s.status==='blocked'?60:15
+ const fallback=s?.reason==='time_order'?1:['completed','blocked'].includes(s?.status)?60:15
+ const minutes=!s||offline?5:s.nextCheckMinutes??fallback
+ const warning=!offline&&s?.warnings?.find(v=>v.sev!=='ok')
+ const hint=offline?null:s?.hint
  w.refreshAfterDate=new Date(Date.now()+minutes*60000)
- header(w,s,!offline&&s?.canPunch?message:null)
+ const notice=!offline&&s?.canPunch&&message?message:hint
+ header(w,s,notice,!!warning&&notice===hint)
  w.addSpacer()
  if(!s||!supported){
   text(w,!supported?'Atualize o Scriptable para usar botões.':error,small?11:13,muted,true).lineLimit=4
@@ -217,25 +236,27 @@ function draw(model){
  const status={not_started:'Não iniciada',working:'Trabalhando',break:'Em intervalo',completed:'Concluída',blocked:s.kind}[s.status]
  const last=s.punches[s.punches.length-1]
  if(small){
-  text(w,status,12,green,true)
-  text(w,last?'Última '+last:'Sem batidas',12,ink,true)
+  text(w,hint||status,12,warning?alertColor:green,true).lineLimit=2
+  let summary=last?'Última '+last:'Sem batidas'
+  if(!offline&&s.returnWindow)summary=s.pauseMinutes>s.plannedLunchMinutes?'Pausa '+hours(s.pauseMinutes):'Retorno '+s.returnWindow.suggested
+  text(w,summary,12,ink,true)
   text(w,offline?message+' · '+dateText(s.date)+' '+s.time:message||'Atualizado '+s.time,10,offline?alertColor:muted).lineLimit=2
  }else{
   stamps(w,s)
   w.addSpacer()
   if(offline)text(w,message+' · '+dateText(s.date)+' '+s.time,12,alertColor,true)
   else if(s.status==='blocked')text(w,s.kind+' · '+dateText(s.date),13,muted,true)
-  else progress(w,s)
-  if(large&&!offline){
+  else progress(w,s,!!warning)
+  if(large&&!offline&&s.status!=='blocked'){
    w.addSpacer()
    text(w,status,14,green,true)
-   detail(w,s)
+   detail(w,s,warning||s.warnings?.[0])
   }
  }
  w.addSpacer()
  const footer=row(w)
  if(!offline&&s.canPunch){
-  control(footer,small?['Entrada','Almoço','Retorno','Saída'][s.punches.length]:labels[s.punches.length],
+  control(footer,small?times[s.punches.length]:s.buttonLabel||labels[s.punches.length],
    buttonId(device,s),true)
   if(small)return w
  }else if(!small){

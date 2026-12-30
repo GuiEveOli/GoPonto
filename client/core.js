@@ -1,5 +1,8 @@
 
 export const MAX=600
+const MIN_BREAK=60,MAX_BREAK=120,CONTINUOUS=360,NOTICE=10
+export const punchActions=['entry','lunch_start','lunch_end','exit']
+const punchLabels=['Registrar entrada','Iniciar almoço','Retornar do almoço','Encerrar jornada']
 const prior=Object.freeze({target:528,lunch:70})
 const current=Object.freeze({target:504,lunch:90})
 // Datas ISO locais. A escala vem da data trabalhada, nunca da data de importação.
@@ -46,23 +49,27 @@ export function daily(t=[],n=null,{target,lunch}=current){
  const pause=b==null?null:Math.max(0,(c??n??b)-b)
  const planned=c!=null?c-b:Math.max(lunch,pause||0)
  const exit=len? a+target+(b!=null&&first>=target?0:planned):null
- const end=len?Math.min(a+MAX+planned,(c??(b!=null?b+planned:a))+360):null
+ const end=len?Math.min(a+MAX+planned,(c??(b!=null?b+planned:a))+CONTINUOUS):null
  const warnings=[]
- function warn(sev,text){warnings.push({sev,text})}
- if(pause!=null){
-  if(c!=null&&pause<60)warn('bad','Intervalo menor que 1h.')
-  if(pause>120)warn('bad','Intervalo maior que 2h.')
-  else if(c==null&&pause>=110)warn('warn','Retorne até '+clock(b+120)+' para não ultrapassar 2h de intervalo.')
-  else if(c==null&&pause>=lunch)warn('ok','Você completou '+hours(lunch)+' de almoço.')
- }
- if(first>360||second>360)warn('bad','Você ultrapassou 6h seguidas de trabalho.')
+ function warn(sev,text,short){warnings.push({sev,text,short})}
+ // Limites em andamento têm prioridade sobre avisos de um intervalo anterior.
  const active=len===1?first:len===3?second:null
- if(active===360)warn('warn','Você completou 6h seguidas. Registre a pausa ou a saída.')
- else if(active>=350&&active<360)warn('warn','Faltam '+(360-active)+' min para o limite de 6h seguidas.')
- if(total>MAX)warn('bad','Jornada acima de 10h. Excesso de '+hours(total-MAX)+'.')
- else if(total===MAX)warn('warn','Limite de 10h atingido. Você completou '+hours(MAX-target)+' extra na jornada padrão.')
- else if(total>=590&&len<4)warn('warn','Faltam '+(600-total)+' min para o limite diário.')
- else if(total>=target&&len<4)warn('ok','Meta de '+hours(target)+' cumprida. Saldo parcial de '+hours(total-target,true)+'.')
+ if(total>MAX)warn('bad','Jornada acima de 10h. Excesso de '+hours(total-MAX)+'.','10h excedidas')
+ else if(total===MAX)warn('warn','Limite de 10h atingido. Você completou '+hours(MAX-target)+' extra na jornada padrão.','Limite de 10h')
+ else if(total>=MAX-NOTICE&&len<4)warn('warn','Faltam '+(MAX-total)+' min para o limite diário.',(MAX-total)+' min até 10h')
+ if(Math.max(first,second)>CONTINUOUS)warn('bad','Você ultrapassou 6h seguidas de trabalho.','Mais de 6h seguidas')
+ if(active===CONTINUOUS)warn('warn','Você completou 6h seguidas. Registre a pausa ou a saída.','6h seguidas')
+ else if(active>=CONTINUOUS-NOTICE&&active<CONTINUOUS)warn('warn','Faltam '+(CONTINUOUS-active)+' min para o limite de 6h seguidas.',(CONTINUOUS-active)+' min até 6h')
+ if(pause!=null){
+  if(c!=null&&pause<MIN_BREAK)warn('bad','Intervalo menor que 1h.','Pausa menor que 1h')
+  if(pause>MAX_BREAK)warn('bad','Intervalo maior que 2h.','Pausa maior que 2h')
+  else if(c==null&&pause>=MAX_BREAK-NOTICE)warn('warn','Retorne até '+clock(b+MAX_BREAK)+' para não ultrapassar 2h de intervalo.','Volte até '+clock(b+MAX_BREAK))
+  else if(c==null&&pause>=lunch)warn('ok','Você completou '+hours(lunch)+' de almoço.','Almoço completo')
+ }
+ if(len===3&&exit>end&&second<CONTINUOUS-NOTICE)
+  warn('warn','A meta de '+hours(target)+' fica depois da saída limite de '+clock(end)+'.','Limite '+clock(end))
+ if(total>=target&&total<MAX-NOTICE&&len<4)
+  warn('ok','Meta de '+hours(target)+' cumprida. Saldo parcial de '+hours(total-target,true)+'.','Meta atingida')
  return {total,pause,exit,end,warnings,first,second,lunch,goal:target}
 }
 export const plain=r=>r&&!r.deleted?r:null
@@ -88,6 +95,53 @@ export function info(d,db,today,n=null){
  const total=half==='Folga'?target:worked
  return {...calc,total,worked,half,partial,kind,target,work,complete,pending,settled,status,t,r,d,balance:settled?total-target:null}
 }
+// O PWA e a API aplicam as mesmas restrições. Os avisos de jornada são informativos.
+export function punchPlan(r,time){
+ const count=r.t.length
+ const blocked=!r.work&&!!r.r
+ const closed=r.complete||blocked
+ const kind=r.r?.kind||(weekday(r.d)?'Trabalho':'Extra')
+ const reason=r.complete?'complete':blocked?'non_working_day':validate([...r.t,time])?'time_order':null
+ const onBreak=!closed&&count===2
+ const start=onBreak?minutes(r.t[1]):null
+ const returnWindow=onBreak?{
+  earliest:clock(start+MIN_BREAK),suggested:clock(start+r.lunch),latest:clock(start+MAX_BREAK)
+ }:null
+ const regular=kind==='Trabalho'
+ const maxExtraMinutes=blocked?0:MAX-(regular?r.goal:0)
+ const extraMinutes=blocked?0:Math.max(0,r.worked-(regular?r.goal:0))
+ // Depois do almoço, o segundo turno pode encerrar antes do teto diário.
+ const minute=minutes(time)
+ const availableExtraMinutes=!closed&&count===3?
+  Math.max(0,r.end-Math.max(minute,minutes(r.t[2]),regular?r.exit:0)):null
+ const pauseBy=!closed&&count===1?clock(r.end):null
+ const exitBy=!closed&&count>=2?clock(r.end):null
+ const expectedExit=!closed&&count?clock(r.exit):null
+ const alert=r.warnings.find(w=>w.sev!=='ok')||null
+ let hint=null
+ if(r.half)hint='Meio período · '+r.half
+ else if(!blocked&&!r.complete){
+  if(onBreak)hint=r.pause<MIN_BREAK?'A partir de '+returnWindow.earliest:
+   r.pause<r.lunch?'Pausa '+hours(r.pause):'Volte até '+returnWindow.latest
+  else if(pauseBy)hint='Pausa até '+pauseBy
+  else if(exitBy)hint='Saída até '+exitBy
+  else if(kind==='Extra')hint='Dia extra'
+ }
+ // Antecipe a próxima consulta no início de um aviso, mesmo com o intervalo padrão de 15 min.
+ const changes=onBreak?[start+MIN_BREAK,start+r.lunch,start+MAX_BREAK-NOTICE,start+MAX_BREAK,start+MAX_BREAK+1]:
+  !closed&&count?[r.end-NOTICE,r.end,r.end+1,r.exit]:[]
+ const nextCheckMinutes=Math.min(closed?60:reason==='time_order'?1:15,1440-minute,
+  ...changes.filter(v=>v>minute).map(v=>v-minute))
+ return {
+  kind,status:blocked?'blocked':r.complete?'completed':['not_started','working','break','working'][count],
+  nextAction:closed?null:punchActions[count],buttonLabel:closed?null:punchLabels[count],
+  reason,canPunch:!reason,punches:r.t,half:r.half,workedMinutes:r.worked,creditedMinutes:r.total,
+  targetMinutes:blocked?0:r.goal,remainingMinutes:closed?0:Math.max(0,r.goal-r.worked),
+  dayBalanceMinutes:r.balance,pauseMinutes:r.pause,plannedLunchMinutes:r.lunch,
+  returnWindow,pauseBy,exitBy,expectedExit,extraMinutes,maxExtraMinutes,availableExtraMinutes,
+  hint:alert?.short||hint,nextCheckMinutes,warnings:r.warnings
+ }
+}
 export function summary(period,db,today){
  const dates=days(...period),rows=dates.map(d=>info(d,db,today))
  const s={rows,worked:0,due:0,remaining:0,remainingMinutes:0,pending:0,expected:0,total:0,actual:0,plus:0,minus:0,carry:0}
@@ -108,8 +162,8 @@ export function reminders(r,prefs){
  if(prefs.adapt&&i===2)v[2]=minutes(r.t[1])+r.lunch
  if(prefs.adapt&&i===3)v[3]=Math.min(r.end,r.exit)
  const items=[[v[i],labels[i]]]
- if(i===1||i===3)items.push([r.end-10,'Faltam 10 minutos para o limite de trabalho.'],[r.end,'Limite de trabalho atingido.'])
- if(i===2)items.push([minutes(r.t[1])+110,'Faltam 10 minutos para completar 2h de intervalo.'])
+ if(i===1||i===3)items.push([r.end-NOTICE,'Faltam 10 minutos para o limite de trabalho.'],[r.end,'Limite de trabalho atingido.'])
+ if(i===2)items.push([minutes(r.t[1])+MAX_BREAK-NOTICE,'Faltam 10 minutos para completar 2h de intervalo.'])
  return items
 }
 

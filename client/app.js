@@ -3,7 +3,7 @@ import {portal,account,logout} from './auth.js'
 import {valid,merge,pending,outgoing,reconcile} from './cloud.js'
 import {parseBatch,batchEvents} from './import.js'
 
-import {now,clock,minutes,labels,range,info,summary,reminders,plain,hours,long,day,add,br,cap,days,weekday,kinds,validate,daily,schedule,MAX,pad,halfOptions,fromSheet,recovery} from './core.js'
+import {now,punchPlan,clock,minutes,labels,range,info,summary,reminders,plain,hours,long,day,add,br,cap,days,weekday,kinds,validate,daily,schedule,MAX,pad,halfOptions,fromSheet,recovery} from './core.js'
 import {icon as I} from './icons.js'
 const $=s=>document.querySelector(s),main=$('main'),dlg=$('dialog')
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
@@ -49,25 +49,26 @@ function intro(s,hint,action=''){
 const newBtn=()=>`<div class="entryActions">${btn('batch','Importar em lote','paste','btn importBtn','Importar em lote')}${btn('new','Adicionar registro','plus','btn new','Adicionar registro')}</div>`
 const warnings=r=>r.warnings.map(w=>`<div class="notice ${w.sev}">${I('info',18)}${w.text}</div>`).join('')
 function home(){
- const r=info(today,db,today,n),k=r.t.length,cy=range('Ciclo',today),s=summary(cy,db,today)
+ const r=info(today,db,today,n),plan=punchPlan(r,time),k=r.t.length,cy=range('Ciclo',today),s=summary(cy,db,today)
  const status=r.half?'Meio período · '+r.half:!r.work?r.kind:['Jornada não iniciada','Em expediente','Em intervalo','Em expediente','Jornada concluída'][k]
  const recent=days(add(today,-15),add(today,-1)).filter(d=>weekday(d)||plain(db[d])).reverse().slice(0,4).map(d=>info(d,db,today))
  const pct=Math.min(100,r.total*100/r.goal)
  const label=r.half?'Saldo do dia':k===2?'Retorno sugerido':k===4?'Saldo do dia':'Saída prevista'
- const target=r.half?hours(r.balance,true):k===2?clock(minutes(r.t[1])+r.lunch):k===4?hours(r.balance,true):clock(r.exit)
+ const target=r.half?hours(r.balance,true):k===2?plan.returnWindow.suggested:k===4?hours(r.balance,true):plan.expectedExit||'—'
  return intro('Olá!',dateText(today),newBtn())+`<div class="grid">
  <section class="hero">${wave}
  <div class="pill"><i></i>${status}</div>
  <div id="clock">${time}<span>:${sec}</span></div>
  <div class="zone">Horário de Brasília</div>
- ${r.complete||(!r.work&&r.r)?btn('edit:'+today,'Editar registro','edit','punch'):btn('punch','Bater ponto','finger','punch')}
+ ${!plan.nextAction?btn('edit:'+today,'Editar registro','edit','punch'):btn('punch','Bater ponto','finger','punch')}
  <div class="next">${r.half?hours(r.worked)+' trabalhadas · '+hours(r.total)+' computadas':k===4?'Quatro marcações registradas':!r.work?r.r?'Dia sem expediente':'Registro como hora extra':'Próxima marcação: <b>'+labels[k]+'</b>'}</div>
  </section>
  <section class="card journey"><div class="row">${title('timer','Jornada de hoje')}${ib('edit:'+today,'edit','Editar jornada de hoje')}</div>
  <div class="row progress-text"><div><strong>${hours(r.total)}</strong><span> / ${hours(r.goal)}</span></div><span>${r.half?'Dia encerrado':r.total>r.goal?hours(r.total-r.goal)+' extra':r.total===r.goal?'Meta atingida':hours(r.goal-r.total)+' restantes'}</span></div>
  <div class="track"><div style="width:${pct}%"></div></div>
  <div class="steps">${(r.half?['enter','exit']:['enter','meal','coffee','exit']).map((ic,i)=>`<div class="step ${i<k?'done':i===k&&r.work?'current':''}"><div>${I(ic,19)}</div><span>${(r.half?['Entrada','Saída']:['Entrada','Almoço','Retorno','Saída'])[i]}</span><b>${r.t[i]||'--:--'}</b></div>`).join('')}</div>
- <div class="limits"><span>${I('clock',17)}${label} <b>${target}</b></span><span>${I('info',17)}${r.half?'Trabalhado':k===1?'Pausa até':'Saída limite'} <b>${r.half?hours(r.worked):k===4?'—':clock(r.end)}</b></span></div>
+ <div class="limits"><span>${I('clock',17)}${label} <b>${target}</b></span><span>${I('info',17)}${r.half?'Trabalhado':k===1?'Pausa até':'Saída limite'} <b>${r.half?hours(r.worked):plan.pauseBy||plan.exitBy||'—'}</b></span></div>
+ ${plan.returnWindow?`<div class="hint">Retorno entre ${plan.returnWindow.earliest} e ${plan.returnWindow.latest} · ${hours(plan.pauseMinutes)} de intervalo</div>`:''}
  ${k===2&&r.kind==='Trabalho'&&!r.half?btn('half:'+today,'Encerrar como meio período','clock','btn halfToday'):''}
  ${warnings(r)}</section>
  <section class="card bank"><div class="row">${title('wallet','Banco de horas')}${btn('wallet','Ver detalhes','','text')}</div>
@@ -295,10 +296,11 @@ function edit(d=today,isNew=false,forceHalf=false){
 }
 function punch(){
  const cur=now();if(cur.today!==today){tick();return toast('O dia mudou. Confira a data e tente novamente.')}
- const r=info(today,db,today,cur.n),t=[...r.t,cur.time]
- if(validate(t))return toast('Já existe uma batida neste minuto. Use a edição para corrigir.')
- if(r.complete||(!r.work&&r.r))return
- if(save(today,{t,kind:r.r?.kind||(weekday(today)?'Trabalho':'Extra'),note:r.r?.note||''}))toast(labels[t.length-1]+' registrada às '+cur.time+'.')
+ const r=info(today,db,today,cur.n),plan=punchPlan(r,cur.time)
+ if(plan.reason==='time_order')return toast('Já existe uma batida neste minuto ou em horário posterior. Use a edição para corrigir.')
+ if(!plan.canPunch)return
+ const t=[...r.t,cur.time]
+ if(save(today,{t,kind:plan.kind,note:r.r?.note||''}))toast(labels[t.length-1]+' registrada às '+cur.time+'.')
 }
 function carry(){
  const d=period[0],k='saldo-'+d,s=summary(range('Ciclo',add(d,-1)),db,today).balance

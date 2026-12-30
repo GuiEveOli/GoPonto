@@ -1,7 +1,5 @@
-import {clock,info,now,range,summary,validate,weekday} from '../client/core.js'
+import {info,now,range,summary,punchActions,punchPlan} from '../client/core.js'
 
-const actions=['entry','lunch_start','lunch_end','exit']
-const buttons=['Registrar entrada','Iniciar almoço','Retornar do almoço','Encerrar jornada']
 const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value)
 const problem=(error,status=409)=>({body:{error},status})
 
@@ -10,24 +8,10 @@ function snapshot(result,instant){
  const db=Object.create(null)
  for(const event of result.all)db[event.key]=event
  const row=info(today,db,today,n)
- const count=row.t.length
- // Como no PWA, um fim de semana sem registro aceita uma jornada extra.
- const blocked=!row.work&&!!row.r
- const done=row.complete
- const next=done||blocked?null:actions[count]
- const reason=done?'complete':blocked?'non_working_day':
-  validate([...row.t,time])?'time_order':null
  const cycle=range('Ciclo',today)
  const body={
   date:today,time,generation:result.generation,revision:db[today]?.id||'',
-  status:blocked?'blocked':done?'completed':['not_started','working','break','working'][count],
-  kind:row.r?.kind||(weekday(today)?'Trabalho':'Extra'),punches:row.t,
-  workedMinutes:row.worked,targetMinutes:blocked?0:row.goal,
-  remainingMinutes:done||blocked?0:Math.max(0,row.goal-row.worked),
-  balanceMinutes:summary(cycle,db,today).balance,cycle,
-  expectedExit:!count||done||blocked?null:clock(row.exit),
-  nextAction:next,buttonLabel:next?buttons[count]:null,canPunch:!reason,reason,
-  warnings:row.warnings
+  ...punchPlan(row,time),balanceMinutes:summary(cycle,db,today).balance,cycle
  }
  return {body,note:row.r?.note||''}
 }
@@ -45,7 +29,7 @@ function receipt(result,request){
  const event=result.all.find(v=>v.id===request.requestId)
  if(!event)return null
  if(event.key!==request.date||event.prev!==request.revision||
-    !['Trabalho','Extra'].includes(event.kind)||actions[event.t.length-1]!==request.nextAction)
+    !['Trabalho','Extra'].includes(event.kind)||punchActions[event.t.length-1]!==request.nextAction)
   return problem('changed')
  const {body}=snapshot(result,now())
  body.receipt={requestId:event.id,date:event.key,time:event.t.at(-1),action:request.nextAction}
@@ -60,7 +44,7 @@ export async function widget(data,user,rpc,receivedAt){
  if(punch){
   if(!Number.isSafeInteger(generation)||generation<0||generation>2147483647||
      typeof data.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(data.date)||
-     !(data.revision===''||uuid(data.revision))||!actions.includes(data.nextAction)||
+     !(data.revision===''||uuid(data.revision))||!punchActions.includes(data.nextAction)||
      !uuid(data.requestId))return problem('invalid',400)
   data={...data,requestId:data.requestId.toLowerCase()}
  }else{

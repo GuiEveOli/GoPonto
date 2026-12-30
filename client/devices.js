@@ -22,6 +22,7 @@ export function scriptable({modal,btn,esc,toast,dlg}){
    <small>Já vinculou o iPhone? Copie o widget em um <strong>novo script</strong> chamado GoPonto. Execute uma vez para ver a prévia.</small>
    <button type="button" class="btn" id="copyWidget" disabled>Carregando widget…</button>
    <div id="manualWidget"></div>
+   <small>Já usa o widget? Substitua o conteúdo do script GoPonto pela nova cópia. O vínculo será mantido.</small>
    <small>Na Tela de Início, adicione o widget médio do Scriptable. Em Editar Widget, selecione GoPonto em Script.</small>
    <small>Toque no botão verde para bater ponto. A seta só atualiza os horários.</small>
   </div>
