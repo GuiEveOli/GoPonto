@@ -4,6 +4,7 @@ const dateLabel=value=>new Date(value).toLocaleString('pt-BR',{dateStyle:'short'
 export function scriptable({modal,btn,esc,toast,dlg}){
  modal('Scriptable',`<div class="devices">
   <p>O acesso permite consultar a jornada e bater ponto. Revogue quando quiser.</p>
+  <button id="jumpWidget" class="text" type="button">Já vinculei o iPhone · Ir para o widget ↓</button>
   <div class="pairStep">
    <b>1. Prepare o Scriptable</b>
    <small>No iPhone, toque em + no Scriptable e cole o script no editor.</small>
@@ -15,6 +16,14 @@ export function scriptable({modal,btn,esc,toast,dlg}){
    <label>Nome do aparelho<input id="deviceName" maxlength="48" autocomplete="off" placeholder="Meu iPhone" required></label>
    <button class="btn primary" id="createCode">Gerar código</button>
    <div id="pairResult" role="status"></div>
+  </div>
+  <div class="pairStep" id="installWidget">
+   <b>3. Adicione o widget</b>
+   <small>Já vinculou o iPhone? Copie o widget em um <strong>novo script</strong> chamado GoPonto. Execute uma vez para ver a prévia.</small>
+   <button type="button" class="btn" id="copyWidget" disabled>Carregando widget…</button>
+   <div id="manualWidget"></div>
+   <small>Na Tela de Início, adicione o widget médio do Scriptable. Em Editar Widget, selecione GoPonto em Script.</small>
+   <small>Toque no botão verde para bater ponto. A seta só atualiza os horários.</small>
   </div>
   <div class="row"><b>Aparelhos</b>${btn('deviceRefresh','Atualizar','sync','text')}</div>
   <div id="deviceList" aria-live="polite">Consultando…</div>
@@ -56,21 +65,27 @@ export function scriptable({modal,btn,esc,toast,dlg}){
    field.select()
   }
  }
- const copyScript=get('#copyScript')
- async function loadScript(){
+ get('#jumpWidget').onclick=()=>{
+  get('#installWidget').scrollIntoView({block:'start'})
+  get('#copyWidget').focus({preventScroll:true})
+ }
+ async function loadScript(isWidget){
+  const button=get(isWidget?'#copyWidget':'#copyScript')
+  const manual=get(isWidget?'#manualWidget':'#manualScript')
+  button.disabled=true
   try{
-   const res=await fetch('./GoPonto-Vincular.js',{cache:'no-store'})
+   const res=await fetch(isWidget?'./GoPonto-Widget.js':'./GoPonto-Vincular.js',{cache:'no-store'})
    const source=await res.text()
    const placeholder="'https://seu-goponto.example'"
-   if(!res.ok||!source.includes(placeholder))throw Error()
-   const script=source.replace(placeholder,JSON.stringify(location.origin))
-   copyScript.onclick=()=>copy(script,get('#manualScript'),copyScript)
-   copyScript.textContent='Copiar script de vinculação'
+   if(!res.ok||!source.includes(isWidget?'GoPonto.device.v1':placeholder)||!source.includes('Script.complete()'))throw Error()
+   const script=isWidget?source:source.replace(placeholder,JSON.stringify(location.origin))
+   button.onclick=()=>copy(script,manual,button)
+   button.textContent=isWidget?'Copiar script do widget':'Copiar script de vinculação'
   }catch{
-   copyScript.textContent='Tentar carregar o script novamente'
-   copyScript.onclick=loadScript
+   button.textContent='Tentar carregar o script novamente'
+   button.onclick=()=>loadScript(isWidget)
   }
-  copyScript.disabled=false
+  button.disabled=false
  }
  function drawList(devices){
   if(pendingId&&!devices.some(d=>d.id===pendingId&&d.expiresAt))hideCode()
@@ -99,7 +114,7 @@ export function scriptable({modal,btn,esc,toast,dlg}){
   if(loading||!active())return
   loading=true
   problem.textContent=''
-  panel.querySelectorAll('button:not(#copyScript)').forEach(b=>b.disabled=true)
+  panel.querySelectorAll('button:not(#copyScript,#copyWidget)').forEach(b=>b.disabled=true)
   try{
    if(action)await action()
    const {devices}=await portal('device_list')
@@ -109,7 +124,7 @@ export function scriptable({modal,btn,esc,toast,dlg}){
    report(e)
   }finally{
    loading=false
-   panel.querySelectorAll('button:not(#copyScript)').forEach(b=>b.disabled=false)
+   panel.querySelectorAll('button:not(#copyScript,#copyWidget)').forEach(b=>b.disabled=false)
   }
  }
  function createCode(){
@@ -131,6 +146,7 @@ export function scriptable({modal,btn,esc,toast,dlg}){
   })
  }
  get('[data-act=deviceRefresh]').onclick=()=>run()
- loadScript()
+ loadScript(false)
+ loadScript(true)
  run()
 }
